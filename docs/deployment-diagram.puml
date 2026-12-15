@@ -1,0 +1,133 @@
+@startuml
+title Deployment diagram - Energy Management System (Assignment 3: WebSockets and Load Balancing)
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam nodeBackgroundColor #FFFFFF
+skinparam nodeBorderColor #222222
+skinparam componentBackgroundColor #FFFFFF
+skinparam componentBorderColor #222222
+skinparam databaseBackgroundColor #FFFFFF
+skinparam databaseBorderColor #222222
+skinparam cloudBackgroundColor #FFFFFF
+skinparam cloudBorderColor #222222
+skinparam packageBackgroundColor #FFFFFF
+skinparam ArrowColor #222222
+
+node "Client Device" <<device>> as client {
+  component "Web Browser\nReact app + STOMP client" as browser
+}
+
+node "Simulator Machine" <<device>> as simhost {
+  component "Device Data Simulator\ndesktop app (Java)\none reading every 10 min" as simulator
+}
+
+cloud "LLM provider\nGemini / OpenAI-compatible API" as llm
+
+node "Server / Host Machine" <<device>> as server {
+  node "Docker Swarm (docker stack deploy, overlay network energy-network)" <<executionEnvironment>> as swarm {
+
+    node "Traefik Service\n1 replica (manager node)" <<executionEnvironment>> as n_traefik {
+      component "Traefik v3.6\nreverse proxy / API gateway\nforwardAuth (JWT) + WebSocket upgrade" as traefik
+    }
+
+    node "Frontend Service\n1 replica" <<executionEnvironment>> as n_front {
+      component "Nginx :80\nReact / Vite build" as nginx
+    }
+
+    node "Authorization Service\n1 replica" <<executionEnvironment>> as n_auth {
+      component "Authorization\nSpring Boot :8083" as auth
+    }
+    database "credentialdb\nPostgreSQL 17" as credentialdb
+
+    node "User Management Service\n1 replica" <<executionEnvironment>> as n_user {
+      component "User Management\nSpring Boot :8081" as user
+    }
+    database "userdb\nPostgreSQL 17" as userdb
+
+    node "Device Management Service\n1 replica" <<executionEnvironment>> as n_dev {
+      component "Device Management\nSpring Boot :8082" as dev
+    }
+    database "devicedb\nPostgreSQL 17" as devicedb
+
+    node "Monitoring & Communication Service\n3 replicas, Spring Boot :8084\nhourly totals + overconsumption check" <<executionEnvironment>> as n_mon {
+      component "Replica 1\nINGEST_QUEUE=ingest.1" as mon1
+      component "Replica 2\nINGEST_QUEUE=ingest.2" as mon2
+      component "Replica 3\nINGEST_QUEUE=ingest.3" as mon3
+    }
+    database "monitoringdb\nPostgreSQL 17" as monitoringdb
+
+    node "Load Balancing Service\n1 replica" <<executionEnvironment>> as n_lb {
+      component "Load Balancer\nSpring Boot :8086\nconsistent hashing on device_id" as lb
+    }
+
+    node "WebSocket Service\n2 replicas" <<executionEnvironment>> as n_ws {
+      component "WebSocket\nSpring Boot :8085\nSTOMP endpoint /ws, JWT on CONNECT" as ws
+    }
+
+    node "Customer Support Service\n1 replica" <<executionEnvironment>> as n_sup {
+      component "Customer Support\nSpring Boot :8087\n10 chat rules + AI fallback" as sup
+    }
+    database "supportdb\nPostgreSQL 17" as supportdb
+
+    node "Data Collection Broker\n1 replica" <<executionEnvironment>> as n_data {
+      component "RabbitMQ 4\nAMQP :5672 (host 5672)\nqueues device.measurements,\ningest.1 ... ingest.N" as databroker
+    }
+
+    node "Synchronization / Notification Broker\n1 replica" <<executionEnvironment>> as n_sync {
+      component "RabbitMQ 4\nAMQP :5672 (UI host 15673)\nsync.exchange (topic), notifications.exchange (fanout),\nchat.events (fanout), queue chat.inbound" as syncbroker
+    }
+  }
+}
+
+browser <-[#222222,thickness=2]-> traefik : HTTP :80 (REST)\nWebSocket /ws
+
+traefik -[#222222]-> nginx : GET /
+traefik -[#222222]-> auth : /api/auth
+traefik -[#222222]-> user : /api/users
+traefik -[#222222]-> dev : /api/devices
+traefik -[#222222]-> n_mon : /api/monitoring
+traefik -[#222222]-> sup : /api/support
+traefik -[#222222]-> ws : ws /ws
+traefik .[#555555].> auth : forwardAuth\n/auth/validate
+
+auth .[#777777].> credentialdb : JDBC
+user .[#777777].> userdb : JDBC
+dev .[#777777].> devicedb : JDBC
+n_mon .[#777777].> monitoringdb : JDBC (shared)
+sup .[#777777].> supportdb : JDBC
+
+simulator -[#c0392b,dashed]-> databroker : AMQP publish\n{timestamp, device_id,\nmeasurement_value}
+databroker -[#c0392b,dashed]-> lb : consume\ndevice.measurements
+lb -[#c0392b,dashed]-> databroker : publish ingest.k\n(k = hash(device_id))
+databroker -[#c0392b,dashed]-> mon1 : consume ingest.1
+databroker -[#c0392b,dashed]-> mon2 : consume ingest.2
+databroker -[#c0392b,dashed]-> mon3 : consume ingest.3
+
+n_mon -[#c0392b,dashed]-> syncbroker : publish overconsumption alert
+user -[#c0392b,dashed]-> syncbroker : publish user.*
+syncbroker -[#c0392b,dashed]-> dev : consume user.*
+dev -[#c0392b,dashed]-> syncbroker : publish device.*
+syncbroker -[#c0392b,dashed]-> n_mon : consume device.*
+
+syncbroker -[#c0392b,dashed]-> ws : consume alerts and chat events
+ws -[#c0392b,dashed]-> syncbroker : publish chat.inbound
+syncbroker -[#c0392b,dashed]-> sup : consume chat.inbound
+sup -[#c0392b,dashed]-> syncbroker : publish chat.events
+
+sup -[#2e86c1,dashed]-> llm : HTTPS\n/chat/completions
+
+legend left
+  <b>Legend</b>
+  <color:#222222><b>solid black</b></color>: HTTP / REST / WebSocket
+  <color:#c0392b><b>dashed red</b></color>: AMQP message (RabbitMQ)
+  <color:#777777><b>dotted grey</b></color>: JDBC (own database per microservice)
+  <color:#2e86c1><b>dashed blue</b></color>: HTTPS call to an external provider
+  <b>Flows</b>
+  1. Readings: Simulator -> device.measurements -> Load Balancer -> ingest.k -> Monitoring replica k
+  2. Alerts: Monitoring replica -> notifications.exchange -> every WebSocket replica -> /user/queue/notifications
+  3. Chat: browser -> WebSocket -> chat.inbound -> Customer Support (rules, AI) -> chat.events -> WebSocket -> browser
+endlegend
+@enduml

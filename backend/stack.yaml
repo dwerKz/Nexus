@@ -1,0 +1,391 @@
+services:
+  reverse-proxy:
+    image: traefik:v3.6
+    command:
+      - "--providers.swarm=true"
+      - "--providers.swarm.exposedbydefault=false"
+      - "--providers.swarm.network=energy-network"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+
+  user-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:-change-this-user-db-password}
+      POSTGRES_DB: userdb
+    volumes: [user-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d userdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+
+  device-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DEVICE_DB_PASSWORD:-change-this-device-db-password}
+      POSTGRES_DB: devicedb
+    volumes: [device-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d devicedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+
+  credential-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${CREDENTIAL_DB_PASSWORD:-change-this-credential-db-password}
+      POSTGRES_DB: credentialdb
+    volumes: [credential-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d credentialdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+
+  monitoring-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${MONITORING_DB_PASSWORD:-change-this-monitoring-db-password}
+      POSTGRES_DB: monitoringdb
+    volumes: [monitoring-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d monitoringdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+
+  support-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${SUPPORT_DB_PASSWORD:-change-this-support-db-password}
+      POSTGRES_DB: supportdb
+    volumes: [support-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d supportdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+
+  sync-broker:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${SYNC_BROKER_USER:-sync}
+      RABBITMQ_DEFAULT_PASS: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
+    ports:
+      - "15673:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+
+  data-broker:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${DATA_BROKER_USER:-data}
+      RABBITMQ_DEFAULT_PASS: ${DATA_BROKER_PASSWORD:-change-this-data-broker-password}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+
+  authorization-service:
+    image: ems/authorization-service:latest
+    build:
+      context: "./Authorization Microservice"
+      dockerfile: Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      DB_IP: credential-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${CREDENTIAL_DB_PASSWORD:-change-this-credential-db-password}
+      DB_NAME: credentialdb
+      PORT: 8083
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-random-secret-of-at-least-32-bytes}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-replace-this-internal-api-key}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe123!}
+      USER_SERVICE_URL: http://user-service:8081
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.auth-service.rule=PathPrefix(`/api/auth`) && !PathPrefix(`/api/auth/internal`)"
+        - "traefik.http.routers.auth-service.entrypoints=web"
+        - "traefik.http.middlewares.auth-rewrite.replacepathregex.regex=^/api/auth(.*)"
+        - "traefik.http.middlewares.auth-rewrite.replacepathregex.replacement=/auth$$1"
+        - "traefik.http.routers.auth-service.middlewares=auth-rewrite"
+        - "traefik.http.services.auth-service.loadbalancer.server.port=8083"
+        - "traefik.http.routers.auth-docs.rule=PathPrefix(`/swagger/auth/swagger-ui`) || PathPrefix(`/swagger/auth/v3/api-docs`)"
+        - "traefik.http.routers.auth-docs.entrypoints=web"
+        - "traefik.http.routers.auth-docs.service=auth-service"
+        - "traefik.http.routers.auth-docs.middlewares=auth-docs-strip"
+        - "traefik.http.middlewares.auth-docs-strip.stripprefix.prefixes=/swagger/auth"
+        - "traefik.http.middlewares.auth-check.forwardauth.address=http://authorization-service:8083/auth/validate"
+        - "traefik.http.middlewares.auth-check.forwardauth.trustForwardHeader=true"
+        - "traefik.http.middlewares.auth-check.forwardauth.authResponseHeaders=X-User-Id,X-User-Role"
+
+  user-service:
+    image: ems/user-service:latest
+    build:
+      context: "./User Management Microservice"
+      dockerfile: Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      DB_IP: user-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${USER_DB_PASSWORD:-change-this-user-db-password}
+      DB_NAME: userdb
+      PORT: 8081
+      DEVICE_SERVICE_URL: http://device-service:8082
+      AUTH_SERVICE_URL: http://authorization-service:8083
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-replace-this-internal-api-key}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      SYNC_BROKER_HOST: sync-broker
+      SYNC_BROKER_PORT: 5672
+      SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
+      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.user-service.rule=PathPrefix(`/api/users`)"
+        - "traefik.http.routers.user-service.entrypoints=web"
+        - "traefik.http.middlewares.user-rewrite.replacepathregex.regex=^/api/users(.*)"
+        - "traefik.http.middlewares.user-rewrite.replacepathregex.replacement=/user$$1"
+        - "traefik.http.routers.user-service.middlewares=auth-check,user-rewrite"
+        - "traefik.http.services.user-service.loadbalancer.server.port=8081"
+        - "traefik.http.routers.user-docs.rule=PathPrefix(`/swagger/users/swagger-ui`) || PathPrefix(`/swagger/users/v3/api-docs`)"
+        - "traefik.http.routers.user-docs.entrypoints=web"
+        - "traefik.http.routers.user-docs.service=user-service"
+        - "traefik.http.routers.user-docs.middlewares=user-docs-strip"
+        - "traefik.http.middlewares.user-docs-strip.stripprefix.prefixes=/swagger/users"
+
+  device-service:
+    image: ems/device-service:latest
+    build:
+      context: "./Device Management Microservice"
+      dockerfile: Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      DB_IP: device-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DEVICE_DB_PASSWORD:-change-this-device-db-password}
+      DB_NAME: devicedb
+      PORT: 8082
+      SYNC_BROKER_HOST: sync-broker
+      SYNC_BROKER_PORT: 5672
+      SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
+      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.device-service.rule=PathPrefix(`/api/devices`)"
+        - "traefik.http.routers.device-service.entrypoints=web"
+        - "traefik.http.middlewares.device-rewrite.replacepathregex.regex=^/api/devices(.*)"
+        - "traefik.http.middlewares.device-rewrite.replacepathregex.replacement=/device$$1"
+        - "traefik.http.routers.device-service.middlewares=auth-check,device-rewrite"
+        - "traefik.http.services.device-service.loadbalancer.server.port=8082"
+        - "traefik.http.routers.device-docs.rule=PathPrefix(`/swagger/devices/swagger-ui`) || PathPrefix(`/swagger/devices/v3/api-docs`)"
+        - "traefik.http.routers.device-docs.entrypoints=web"
+        - "traefik.http.routers.device-docs.service=device-service"
+        - "traefik.http.routers.device-docs.middlewares=device-docs-strip"
+        - "traefik.http.middlewares.device-docs-strip.stripprefix.prefixes=/swagger/devices"
+
+  load-balancer:
+    image: ems/load-balancer:latest
+    build:
+      context: "./Load Balancer Service"
+      dockerfile: Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      PORT: 8086
+      DATA_BROKER_HOST: data-broker
+      DATA_BROKER_PORT: 5672
+      DATA_BROKER_USER: ${DATA_BROKER_USER:-data}
+      DATA_BROKER_PASSWORD: ${DATA_BROKER_PASSWORD:-change-this-data-broker-password}
+      REPLICAS: ${MONITORING_REPLICAS:-3}
+      REPLICA_WEIGHTS: ${REPLICA_WEIGHTS:-}
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+
+  monitoring-service:
+    image: ems/monitoring-service:latest
+    build:
+      context: "./Monitoring Microservice"
+      dockerfile: Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      DB_IP: monitoring-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${MONITORING_DB_PASSWORD:-change-this-monitoring-db-password}
+      DB_NAME: monitoringdb
+      PORT: 8084
+      INGEST_QUEUE: "ingest.{{.Task.Slot}}"
+      SYNC_BROKER_HOST: sync-broker
+      SYNC_BROKER_PORT: 5672
+      SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
+      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
+      DATA_BROKER_HOST: data-broker
+      DATA_BROKER_PORT: 5672
+      DATA_BROKER_USER: ${DATA_BROKER_USER:-data}
+      DATA_BROKER_PASSWORD: ${DATA_BROKER_PASSWORD:-change-this-data-broker-password}
+    networks: [energy-network]
+    deploy:
+      replicas: ${MONITORING_REPLICAS:-3}
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.monitoring-service.rule=PathPrefix(`/api/monitoring`)"
+        - "traefik.http.routers.monitoring-service.entrypoints=web"
+        - "traefik.http.middlewares.monitoring-rewrite.replacepathregex.regex=^/api/monitoring(.*)"
+        - "traefik.http.middlewares.monitoring-rewrite.replacepathregex.replacement=/monitoring$$1"
+        - "traefik.http.routers.monitoring-service.middlewares=auth-check,monitoring-rewrite"
+        - "traefik.http.services.monitoring-service.loadbalancer.server.port=8084"
+        - "traefik.http.routers.monitoring-docs.rule=PathPrefix(`/swagger/monitoring/swagger-ui`) || PathPrefix(`/swagger/monitoring/v3/api-docs`)"
+        - "traefik.http.routers.monitoring-docs.entrypoints=web"
+        - "traefik.http.routers.monitoring-docs.service=monitoring-service"
+        - "traefik.http.routers.monitoring-docs.middlewares=monitoring-docs-strip"
+        - "traefik.http.middlewares.monitoring-docs-strip.stripprefix.prefixes=/swagger/monitoring"
+
+  websocket-service:
+    image: ems/websocket-service:latest
+    build:
+      context: "./WebSocket Microservice"
+      dockerfile: Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      PORT: 8085
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-random-secret-of-at-least-32-bytes}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-*}
+      SYNC_BROKER_HOST: sync-broker
+      SYNC_BROKER_PORT: 5672
+      SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
+      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
+    networks: [energy-network]
+    deploy:
+      replicas: ${WEBSOCKET_REPLICAS:-2}
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.ws-service.rule=PathPrefix(`/ws`)"
+        - "traefik.http.routers.ws-service.entrypoints=web"
+        - "traefik.http.services.ws-service.loadbalancer.server.port=8085"
+
+  support-service:
+    image: ems/support-service:latest
+    build:
+      context: "./Customer Support Microservice"
+      dockerfile: Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      DB_IP: support-db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${SUPPORT_DB_PASSWORD:-change-this-support-db-password}
+      DB_NAME: supportdb
+      PORT: 8087
+      SYNC_BROKER_HOST: sync-broker
+      SYNC_BROKER_PORT: 5672
+      SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
+      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
+      SUPPORT_HANDOFF_MINUTES: ${SUPPORT_HANDOFF_MINUTES:-10}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+      AI_MODEL: ${AI_MODEL:-gemini-flash-latest}
+    networks: [energy-network]
+    deploy:
+      replicas: ${SUPPORT_REPLICAS:-1}
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.support-service.rule=PathPrefix(`/api/support`)"
+        - "traefik.http.routers.support-service.entrypoints=web"
+        - "traefik.http.middlewares.support-rewrite.replacepathregex.regex=^/api/support(.*)"
+        - "traefik.http.middlewares.support-rewrite.replacepathregex.replacement=/support$$1"
+        - "traefik.http.routers.support-service.middlewares=auth-check,support-rewrite"
+        - "traefik.http.services.support-service.loadbalancer.server.port=8087"
+        - "traefik.http.routers.support-docs.rule=PathPrefix(`/swagger/support/swagger-ui`) || PathPrefix(`/swagger/support/v3/api-docs`)"
+        - "traefik.http.routers.support-docs.entrypoints=web"
+        - "traefik.http.routers.support-docs.service=support-service"
+        - "traefik.http.routers.support-docs.middlewares=support-docs-strip"
+        - "traefik.http.middlewares.support-docs-strip.stripprefix.prefixes=/swagger/support"
+
+  frontend:
+    image: ems/frontend:latest
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    networks: [energy-network]
+    deploy:
+      replicas: 1
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
+        - "traefik.http.routers.frontend.entrypoints=web"
+        - "traefik.http.routers.frontend.priority=1"
+        - "traefik.http.services.frontend.loadbalancer.server.port=80"
+
+volumes:
+  user-db-data:
+  device-db-data:
+  credential-db-data:
+  monitoring-db-data:
+  support-db-data:
+
+networks:
+  energy-network:
+    name: energy-network
+    driver: overlay
+    attachable: true

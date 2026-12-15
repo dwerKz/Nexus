@@ -1,0 +1,10 @@
+host=localhost
+port=5672
+user=data
+password=DataBroker_2026_p9Tz
+queue=device.measurements
+
+devices=
+
+interval-minutes=10
+speed=1

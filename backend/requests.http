@@ -1,0 +1,103 @@
+@baseUrl = http://localhost
+@token = paste-jwt-here
+@userId = replace-with-user-uuid
+@deviceId = replace-with-device-uuid
+@day = 2026-11-10
+
+###
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "username": "client01",
+  "password": "change-me-123",
+  "email": "client01@example.com"
+}
+
+###
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "replace-with-admin-password"
+}
+
+###
+POST {{baseUrl}}/api/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "username": "client02",
+  "password": "change-me-123",
+  "email": "client02@example.com",
+  "role": "CLIENT"
+}
+
+###
+GET {{baseUrl}}/api/users
+Authorization: Bearer {{token}}
+
+###
+POST {{baseUrl}}/api/devices
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Smart meter kitchen",
+  "maxConsumption": 4.5,
+  "description": "Kitchen electricity meter",
+  "userId": null
+}
+
+###
+GET {{baseUrl}}/api/devices
+Authorization: Bearer {{token}}
+
+###
+PUT {{baseUrl}}/api/devices/{{deviceId}}/assign/{{userId}}
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/api/devices?userId={{userId}}
+Authorization: Bearer {{token}}
+
+###
+DELETE {{baseUrl}}/api/devices/{{deviceId}}/assignment
+Authorization: Bearer {{token}}
+
+###
+PUT {{baseUrl}}/api/users/{{userId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "username": "client02",
+  "email": "client02@example.com",
+  "role": "CLIENT"
+}
+
+###
+DELETE {{baseUrl}}/api/users/{{userId}}
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/api/users/not-a-uuid
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/api/monitoring/consumption?userId={{userId}}&date={{day}}&tz=Europe/Bucharest
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/api/monitoring/consumption?userId={{userId}}&date={{day}}&tz=Europe/Bucharest&deviceId={{deviceId}}
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/api/support/history?userId={{userId}}
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/api/support/conversations
+Authorization: Bearer {{token}}
