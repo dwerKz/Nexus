@@ -198,6 +198,8 @@ jobs:
           set -a
           . ./.env
           set +a
+          export IMAGE_PREFIX="ghcr.io/${{ github.repository_owner }}/"
+          export IMAGE_TAG="${{ github.sha }}"
           . ./scripts/secrets.sh
           prepare_secrets
           docker compose -f stack.yaml build
