@@ -13,13 +13,11 @@
 	<version>0.0.1-SNAPSHOT</version>
 	<name>authorization</name>
 	<description>Authorization Microservice (A1)</description>
-
 	<properties>
 		<java.version>25</java.version>
 		<jjwt.version>0.12.6</jjwt.version>
 		<tomcat.version>11.0.30</tomcat.version>
 	</properties>
-
 	<dependencies>
 
 		<dependency>
