@@ -15,7 +15,7 @@
 	<description>WebSocket Microservice (A3)</description>
 	<properties>
 		<java.version>25</java.version>
-		<jjwt.version>0.12.6</jjwt.version>
+		<jjwt.version>0.13.0</jjwt.version>
 		<tomcat.version>11.0.30</tomcat.version>
 	</properties>
 	<dependencies>
