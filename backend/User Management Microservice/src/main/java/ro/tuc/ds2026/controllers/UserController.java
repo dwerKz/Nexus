@@ -42,7 +42,7 @@ public class UserController {
     private final UserService service;
     private final String internalApiKey;
 
-    public UserController(UserService service, @Value("${auth.internal-api-key:local-internal-key-change-me}") String internalApiKey) {
+    public UserController(UserService service, @Value("${auth.internal-api-key}") String internalApiKey) {
         this.service = service;
         this.internalApiKey = internalApiKey;
     }

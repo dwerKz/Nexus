@@ -11,7 +11,7 @@ public class BrokerConfig {
     public BrokerSettings syncBroker(@Value("${sync.broker.host:localhost}") String host,
                                      @Value("${sync.broker.port:5673}") int port,
                                      @Value("${sync.broker.username:guest}") String username,
-                                     @Value("${sync.broker.password:guest}") String password,
+                                     @Value("${sync.broker.password}") String password,
                                      @Value("${sync.broker.virtual-host:/}") String virtualHost) {
         return new BrokerSettings(host, port, username, password, virtualHost);
     }

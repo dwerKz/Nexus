@@ -5,10 +5,12 @@ import java.io.IOException;
 import com.rabbitmq.client.Channel;
 
 public final class IngestTopology {
+    public static final String DEAD_LETTER_QUEUE = "ingest.dead";
 
     private IngestTopology() { }
 
     public static void declare(Channel channel, String queue) throws IOException {
+        channel.queueDeclare(DEAD_LETTER_QUEUE, true, false, false, null);
         channel.queueDeclare(queue, true, false, false, null);
     }
 }

@@ -1,119 +1,65 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Box, Chip, Container, Paper, Snackbar, Stack, Typography } from '@mui/material';
-import type { AuthSession, Device } from '../api';
-import { ApiError, request } from '../api';
-import type { ChatMessage, OverconsumptionAlert } from '../chat';
-import { describeAlert, fetchHistory, mergeMessage } from '../chat';
-import AlertsPanel from '../components/AlertsPanel';
+import { Box, IconButton, Stack, Typography } from '@mui/material';
+import LogoutIcon from '@mui/icons-material/Logout';
+import type { AuthSession } from '../api';
+import { ApiError } from '../api';
+import type { ChatMessage } from '../chat';
+import { fetchHistory, mergeMessage } from '../chat';
 import ChatWidget from '../components/ChatWidget';
-import ConsumptionChart from '../components/ConsumptionChart';
-import DeviceCard from '../components/DeviceCard';
-import Header from '../components/Header';
 import { useRealtime } from '../realtime';
+import { ink, line } from '../theme';
 
-interface Props {
-  session: AuthSession;
-  onLogout: () => void;
-}
+interface Props { session: AuthSession; onLogout: () => void }
 
 export default function ClientPage({ session, onLogout }: Props) {
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [error, setError] = useState('');
-  const [alerts, setAlerts] = useState<OverconsumptionAlert[]>([]);
-  const [toast, setToast] = useState<OverconsumptionAlert | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [chatOpen, setChatOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [unread, setUnread] = useState(0);
-  const chatOpenRef = useRef(false);
-  chatOpenRef.current = chatOpen;
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const logoutRef = useRef(onLogout);
+  logoutRef.current = onLogout;
 
   const { connected, send } = useRealtime(session, {
-    onAlert: (alert) => {
-      setAlerts((current) => [alert, ...current].slice(0, 20));
-      setToast(alert);
-    },
     onChat: (message) => {
       setMessages((current) => mergeMessage(current, message));
-      if (message.source !== 'USER' && !chatOpenRef.current) {
+      if (!openRef.current && message.source !== 'USER') {
         setUnread((count) => count + 1);
       }
     },
-    onError: setError,
   });
 
   useEffect(() => {
-    request<Device[]>(`/devices?userId=${encodeURIComponent(session.userId)}`, session)
-      .then(setDevices)
-      .catch((e) => {
-        if (e instanceof ApiError && e.status === 401) {
-          onLogout();
-        } else {
-          setError(e instanceof Error ? e.message : 'Could not load devices');
-        }
-      });
-    fetchHistory(session, session.userId)
+    fetchHistory(sessionRef.current, sessionRef.current.userId)
       .then((history) => setMessages((current) => history.reduce(mergeMessage, current)))
-      .catch((e) => {
-        if (e instanceof ApiError && e.status === 401) {
-          onLogout();
-        }
+      .catch((failure) => {
+        if (failure instanceof ApiError && failure.status === 401) logoutRef.current();
       });
   }, []);
 
-  function toggleChat() {
-    setChatOpen((open) => !open);
+  function toggle() {
+    setOpen((value) => !value);
     setUnread(0);
   }
 
   return (
-    <>
-      <Header session={session} onLogout={onLogout} />
-      <Container maxWidth="xl" sx={{ py: 4 }}>
-        <Typography variant="h4" fontWeight={800}>Dashboard</Typography>
-        <Typography color="text.secondary" mb={3}>Your devices and their energy consumption.</Typography>
-
-        {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
-
-        <AlertsPanel alerts={alerts} onClear={() => setAlerts([])} />
-
-        <Paper sx={{ p: 2 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
-            <Typography variant="h6">My devices</Typography>
-            <Chip label={`${devices.length} assigned`} color="success" />
-          </Stack>
-
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 2 }}>
-            {devices.map((d) => (
-              <DeviceCard key={d.id} device={d} />
-            ))}
-          </Box>
-          {devices.length === 0 && (
-            <Typography color="text.secondary" py={5} textAlign="center">No devices found.</Typography>
-          )}
-        </Paper>
-
-        <ConsumptionChart session={session} devices={devices} onUnauthorized={onLogout} />
-      </Container>
-
-      <ChatWidget
-        open={chatOpen}
-        unread={unread}
-        connected={connected}
-        messages={messages}
-        onToggle={toggleChat}
-        onSend={(text) => send(text)}
-      />
-
-      <Snackbar
-        open={toast !== null}
-        autoHideDuration={10000}
-        onClose={() => setToast(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
-      >
-        <Alert severity="warning" variant="filled" onClose={() => setToast(null)}>
-          {toast ? describeAlert(toast) : ''}
-        </Alert>
-      </Snackbar>
-    </>
+    <Box sx={{ minHeight: '100vh', bgcolor: ink }}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 3, py: 2, borderBottom: `1px dashed ${line}` }}>
+        <Typography sx={{ fontWeight: 800, letterSpacing: '0.04em' }}>NEXUS</Typography>
+        <Stack direction="row" alignItems="center" spacing={1}>
+          <Typography variant="body2" color="text.secondary">{session.username}</Typography>
+          <IconButton onClick={onLogout} aria-label="Sign out" sx={{ color: '#A3A9B8' }}><LogoutIcon /></IconButton>
+        </Stack>
+      </Stack>
+      <Box sx={{ p: { xs: 3, md: 6 }, maxWidth: 720 }}>
+        <Typography variant="h4" mb={1}>How can we help?</Typography>
+        <Typography color="text.secondary">
+          Ask a question in the chat. Common questions are answered right away and an administrator replies to the rest.
+        </Typography>
+      </Box>
+      <ChatWidget open={open} unread={unread} connected={connected} messages={messages} onToggle={toggle} onSend={(text) => send(text)} />
+    </Box>
   );
 }

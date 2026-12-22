@@ -18,6 +18,8 @@ import ro.tuc.ds2026.services.AuthService;
 @RestController
 @Tag(name = "Token validation", description = "Endpoint used by Traefik forwardAuth")
 public class ForwardAuthController {
+    private static final List<String> ADMIN_PREFIXES = List.of("/api/users", "/api/nexus", "/api/support");
+
     private final AuthService service;
 
     public ForwardAuthController(AuthService service) {
@@ -59,21 +61,26 @@ public class ForwardAuthController {
         }
 
         String path = uri.split("\\?", 2)[0];
-        if (path.startsWith("/api/users/internal") || path.startsWith("/api/devices/assignment/user")) {
+        if (matches(path, "/api/users/internal")) {
             return false;
         }
 
         if (role.equals("ADMIN")) {
-            return path.startsWith("/api/users") || path.startsWith("/api/devices")
-                    || path.startsWith("/api/monitoring") || path.startsWith("/api/support");
+            return ADMIN_PREFIXES.stream().anyMatch(prefix -> matches(path, prefix));
         }
 
-        boolean clientRoute = path.equals("/api/devices") || path.equals("/api/monitoring/consumption")
-                || path.equals("/api/support/history");
-        if (!role.equals("CLIENT") || !method.equalsIgnoreCase("GET") || !clientRoute) {
+        if (role.equals("ANALYST")) {
+            return method.equalsIgnoreCase("GET") && matches(path, "/api/nexus");
+        }
+
+        if (!role.equals("CLIENT") || !method.equalsIgnoreCase("GET") || !path.equals("/api/support/history")) {
             return false;
         }
         List<String> ids = UriComponentsBuilder.fromUriString(uri).build().getQueryParams().get("userId");
         return ids != null && ids.size() == 1 && ids.get(0).equals(userId.toString());
+    }
+
+    private static boolean matches(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith(prefix + "/");
     }
 }

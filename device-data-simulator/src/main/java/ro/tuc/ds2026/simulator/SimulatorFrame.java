@@ -32,7 +32,7 @@ public class SimulatorFrame extends JFrame {
     private final JTextField user = new JTextField(10);
     private final JPasswordField password = new JPasswordField(10);
     private final JTextField queue = new JTextField(16);
-    private final JTextArea devices = new JTextArea(4, 36);
+    private final JTextArea hosts = new JTextArea(4, 36);
     private final JSpinner interval = new JSpinner(new SpinnerNumberModel(10, 1, 1440, 1));
     private final JSpinner speed = new JSpinner(new SpinnerNumberModel(1.0, 0.1, 100000.0, 1.0));
     private final JTextField start = new JTextField(20);
@@ -44,7 +44,7 @@ public class SimulatorFrame extends JFrame {
     private SimulationRunner runner;
 
     public SimulatorFrame(SimulatorConfig initial) {
-        super("Device Data Simulator");
+        super("NEXUS Infrastructure & Security Simulator");
         this.base = initial;
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         addWindowListener(new java.awt.event.WindowAdapter() {
@@ -61,7 +61,7 @@ public class SimulatorFrame extends JFrame {
         user.setText(initial.username);
         password.setText(initial.password);
         queue.setText(initial.queue);
-        devices.setText(String.join("\n", initial.deviceIds));
+        hosts.setText(String.join("\n", initial.hostIds));
         interval.setValue(initial.intervalMinutes);
         speed.setValue(initial.speed);
         start.setText(initial.start == null ? "" : initial.start.toString());
@@ -76,7 +76,7 @@ public class SimulatorFrame extends JFrame {
         addRow(form, row++, "Broker host / port", host, port);
         addRow(form, row++, "User / password", user, password);
         addRow(form, row++, "Queue", queue, null);
-        addRow(form, row++, "Device ids (one per line)", new JScrollPane(devices), null);
+        addRow(form, row++, "Monitored host ids (one per line)", new JScrollPane(hosts), null);
         addRow(form, row++, "Interval (minutes) / speed", interval, speed);
         addRow(form, row++, "Start time (UTC, optional)", start, null);
 
@@ -127,7 +127,7 @@ public class SimulatorFrame extends JFrame {
             config.password = new String(password.getPassword());
             config.virtualHost = base.virtualHost;
             config.queue = queue.getText().trim();
-            config.deviceIds = SimulatorConfig.parseDevices(devices.getText());
+            config.hostIds = SimulatorConfig.parseHostIds(hosts.getText());
             config.intervalMinutes = ((Number) interval.getValue()).intValue();
             config.speed = ((Number) speed.getValue()).doubleValue();
             config.start = start.getText().isBlank() ? null : Instant.parse(start.getText().trim());

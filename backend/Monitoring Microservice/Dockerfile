@@ -14,7 +14,11 @@ FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 
-COPY --from=build /app/target/*.jar app.jar
+RUN useradd --system --uid 10001 --no-create-home nexus
+
+COPY --from=build --chown=nexus:nexus /app/target/*.jar app.jar
+
+USER nexus
 
 EXPOSE 8084
 

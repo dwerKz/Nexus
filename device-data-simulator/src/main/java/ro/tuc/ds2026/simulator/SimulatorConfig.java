@@ -17,8 +17,8 @@ public class SimulatorConfig {
     public String username = "guest";
     public String password = "guest";
     public String virtualHost = "/";
-    public String queue = "device.measurements";
-    public List<String> deviceIds = new ArrayList<>();
+    public String queue = "nexus.events";
+    public List<String> hostIds = new ArrayList<>();
     public int intervalMinutes = 10;
     public double speed = 1.0;
     public Instant start;
@@ -73,7 +73,7 @@ public class SimulatorConfig {
             case "password" -> password = v;
             case "vhost" -> virtualHost = v;
             case "queue" -> queue = v;
-            case "devices" -> deviceIds = parseDevices(v);
+            case "hosts", "devices" -> hostIds = parseHostIds(v);
             case "interval-minutes" -> intervalMinutes = Integer.parseInt(v);
             case "speed" -> speed = Double.parseDouble(v);
             case "start" -> start = v.isEmpty() ? null : Instant.parse(v);
@@ -84,7 +84,7 @@ public class SimulatorConfig {
         }
     }
 
-    public static List<String> parseDevices(String text) {
+    public static List<String> parseHostIds(String text) {
         List<String> ids = new ArrayList<>();
         for (String part : Arrays.asList(text.split("[,;\\s]+"))) {
             if (!part.isBlank()) {
@@ -95,14 +95,14 @@ public class SimulatorConfig {
     }
 
     public void validate() {
-        if (deviceIds.isEmpty()) {
-            throw new IllegalArgumentException("Add at least one device id.");
+        if (hostIds.isEmpty()) {
+            throw new IllegalArgumentException("Add at least one host id.");
         }
-        for (String id : deviceIds) {
+        for (String id : hostIds) {
             try {
                 UUID.fromString(id);
             } catch (IllegalArgumentException ex) {
-                throw new IllegalArgumentException("Not a valid device id (UUID): " + id);
+                throw new IllegalArgumentException("Not a valid host id (UUID): " + id);
             }
         }
         if (intervalMinutes <= 0) {

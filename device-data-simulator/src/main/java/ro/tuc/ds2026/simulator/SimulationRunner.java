@@ -12,18 +12,19 @@ import java.util.function.Consumer;
 public class SimulationRunner {
     private final SimulatorConfig config;
     private final Consumer<String> log;
-    private final ConsumptionGenerator generator;
+    private final LoadGenerator generator;
     private final MeasurementPublisher publisher;
     private final CountDownLatch stopped = new CountDownLatch(1);
 
     private ScheduledExecutorService scheduler;
     private Instant simulatedTime;
     private boolean running;
+    private int tickCount;
 
     public SimulationRunner(SimulatorConfig config, Consumer<String> log) {
         this.config = config;
         this.log = log;
-        this.generator = new ConsumptionGenerator(config.seed);
+        this.generator = new LoadGenerator(config.seed);
         this.publisher = new MeasurementPublisher(config);
     }
 
@@ -45,8 +46,8 @@ public class SimulationRunner {
         });
         running = true;
         scheduler.scheduleAtFixedRate(this::tick, 0, periodMillis, TimeUnit.MILLISECONDS);
-        log.accept(String.format("Started: %d device(s), a reading every %d simulated minutes, one tick every %d ms, first timestamp %s",
-                config.deviceIds.size(), config.intervalMinutes, periodMillis, simulatedTime));
+        log.accept(String.format("Started: %d host(s), a telemetry reading every %d simulated minutes, one tick every %d ms, first timestamp %s",
+                config.hostIds.size(), config.intervalMinutes, periodMillis, simulatedTime));
     }
 
     private void tick() {
@@ -56,10 +57,15 @@ public class SimulationRunner {
                 stop();
                 return;
             }
-            for (String deviceId : config.deviceIds) {
-                double kwh = generator.next(deviceId, simulatedTime.atZone(ZoneId.systemDefault()), config.intervalMinutes);
-                publisher.publish(simulatedTime, deviceId, kwh);
-                log.accept(String.format("sent  %s  device=%s  %.4f kWh", simulatedTime, deviceId, kwh));
+            for (String hostId : config.hostIds) {
+                double load = generator.next(hostId, simulatedTime.atZone(ZoneId.systemDefault()));
+                publisher.publish(simulatedTime, hostId, load);
+                log.accept(String.format("sent  %s  host=%s  infrastructure telemetry", simulatedTime, hostId));
+                if (++tickCount % 5 == 0) {
+                    publisher.publishSecurity(simulatedTime, hostId, "FAILED_LOGIN",
+                            "203.0.113.40", "FAILURE", "Simulated repeated failed login attempt");
+                    log.accept(String.format("sent  %s  host=%s  simulated FAILED_LOGIN security event", simulatedTime, hostId));
+                }
             }
             simulatedTime = simulatedTime.plus(config.intervalMinutes, ChronoUnit.MINUTES);
         } catch (Exception ex) {

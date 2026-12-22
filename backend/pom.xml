@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<groupId>ro.tuc.ds2026</groupId>
+	<artifactId>nexus-backend</artifactId>
+	<version>1.0.0</version>
+	<packaging>pom</packaging>
+	<name>nexus-backend</name>
+
+	<modules>
+		<module>Authorization Microservice</module>
+		<module>User Management Microservice</module>
+		<module>Customer Support Microservice</module>
+		<module>Monitoring Microservice</module>
+		<module>Load Balancer Service</module>
+		<module>WebSocket Microservice</module>
+		<module>../device-data-simulator</module>
+	</modules>
+</project>

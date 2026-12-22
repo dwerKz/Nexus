@@ -1,0 +1,46 @@
+services:
+  reverse-proxy:
+    command:
+      - "--providers.swarm=true"
+      - "--providers.swarm.endpoint=tcp://socket-proxy:2375"
+      - "--providers.swarm.exposedbydefault=false"
+      - "--providers.swarm.network=nexus-network"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.websecure.http.tls=true"
+    ports:
+      - target: 443
+        published: 443
+        protocol: tcp
+        mode: host
+  authorization-service:
+    deploy:
+      labels:
+        - "traefik.http.routers.auth-service.entrypoints=websecure"
+        - "traefik.http.routers.auth-docs.entrypoints=websecure"
+  user-service:
+    deploy:
+      labels:
+        - "traefik.http.routers.user-service.entrypoints=websecure"
+        - "traefik.http.routers.user-docs.entrypoints=websecure"
+  monitoring-service:
+    deploy:
+      labels:
+        - "traefik.http.routers.monitoring-ingest.entrypoints=websecure"
+        - "traefik.http.routers.monitoring-service.entrypoints=websecure"
+        - "traefik.http.routers.monitoring-docs.entrypoints=websecure"
+  websocket-service:
+    deploy:
+      labels:
+        - "traefik.http.routers.ws-service.entrypoints=websecure"
+  support-service:
+    deploy:
+      labels:
+        - "traefik.http.routers.support-service.entrypoints=websecure"
+        - "traefik.http.routers.support-docs.entrypoints=websecure"
+  frontend:
+    deploy:
+      labels:
+        - "traefik.http.routers.frontend.entrypoints=websecure"

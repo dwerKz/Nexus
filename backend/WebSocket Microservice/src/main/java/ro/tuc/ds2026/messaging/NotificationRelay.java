@@ -1,6 +1,5 @@
 package ro.tuc.ds2026.messaging;
 
-import java.nio.charset.StandardCharsets;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -31,11 +30,10 @@ public class NotificationRelay {
     }
 
     void handle(byte[] body) {
-        OverconsumptionAlert alert = Json.read(body, OverconsumptionAlert.class);
-        if (alert.userId() == null) {
-            throw new IllegalArgumentException("Alert without a user");
+        NexusNotification notification = Json.read(body, NexusNotification.class);
+        if (notification.type() == null) {
+            throw new IllegalArgumentException("Unsupported notification payload");
         }
-        template.convertAndSendToUser(alert.userId().toString(), "/queue/notifications",
-                new String(body, StandardCharsets.UTF_8));
+        template.convertAndSend("/topic/nexus", notification);
     }
 }

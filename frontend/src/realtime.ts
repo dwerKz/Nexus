@@ -2,13 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Client } from '@stomp/stompjs';
 import type { IMessage } from '@stomp/stompjs';
 import type { AuthSession } from './api';
-import type { ChatMessage, OverconsumptionAlert } from './chat';
+import type { ChatMessage } from './chat';
 
 export interface RealtimeHandlers {
-  onAlert?: (alert: OverconsumptionAlert) => void;
+  onNexus?: (notification: NexusNotification) => void;
   onChat?: (message: ChatMessage) => void;
   onAdminChat?: (message: ChatMessage) => void;
   onError?: (message: string) => void;
+}
+
+export interface NexusNotification {
+  type: string;
+  hostId: string;
+  timestamp: string;
+  payload: unknown;
 }
 
 export interface Realtime {
@@ -48,21 +55,21 @@ export function connectRealtime(
         handlers.onError?.(body.message);
       }
     });
-    if (session.role === 'ADMIN') {
-      client.subscribe('/topic/admin/chat', (message) => {
-        const body = parse<ChatMessage>(message);
-        if (body) {
-          handlers.onAdminChat?.(body);
-        }
+    if (session.role === 'ADMIN' || session.role === 'ANALYST') {
+      client.subscribe('/topic/nexus', (message) => {
+        const body = parse<NexusNotification>(message);
+        if (body) handlers.onNexus?.(body);
       });
+      if (session.role === 'ADMIN') {
+        client.subscribe('/topic/admin/chat', (message) => {
+          const body = parse<ChatMessage>(message);
+          if (body) {
+            handlers.onAdminChat?.(body);
+          }
+        });
+      }
       return;
     }
-    client.subscribe('/user/queue/notifications', (message) => {
-      const body = parse<OverconsumptionAlert>(message);
-      if (body) {
-        handlers.onAlert?.(body);
-      }
-    });
     client.subscribe('/user/queue/chat', (message) => {
       const body = parse<ChatMessage>(message);
       if (body) {
@@ -101,7 +108,7 @@ export function useRealtime(session: AuthSession, handlers: RealtimeHandlers) {
     const realtime = connectRealtime(
       session,
       {
-        onAlert: (alert) => handlersRef.current.onAlert?.(alert),
+        onNexus: (notification) => handlersRef.current.onNexus?.(notification),
         onChat: (message) => handlersRef.current.onChat?.(message),
         onAdminChat: (message) => handlersRef.current.onAdminChat?.(message),
         onError: (message) => handlersRef.current.onError?.(message),
@@ -114,7 +121,7 @@ export function useRealtime(session: AuthSession, handlers: RealtimeHandlers) {
       realtimeRef.current = null;
       setConnected(false);
     };
-  }, [session.token]);
+  }, [session]);
 
   const send = useCallback((text: string, userId?: string) => realtimeRef.current?.sendChat(text, userId) ?? false, []);
 

@@ -1,8 +1,7 @@
 @baseUrl = http://localhost
 @token = paste-jwt-here
 @userId = replace-with-user-uuid
-@deviceId = replace-with-device-uuid
-@day = 2026-11-10
+@hostId = replace-with-host-uuid
 
 ###
 POST {{baseUrl}}/api/auth/register
@@ -40,34 +39,6 @@ GET {{baseUrl}}/api/users
 Authorization: Bearer {{token}}
 
 ###
-POST {{baseUrl}}/api/devices
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{
-  "name": "Smart meter kitchen",
-  "maxConsumption": 4.5,
-  "description": "Kitchen electricity meter",
-  "userId": null
-}
-
-###
-GET {{baseUrl}}/api/devices
-Authorization: Bearer {{token}}
-
-###
-PUT {{baseUrl}}/api/devices/{{deviceId}}/assign/{{userId}}
-Authorization: Bearer {{token}}
-
-###
-GET {{baseUrl}}/api/devices?userId={{userId}}
-Authorization: Bearer {{token}}
-
-###
-DELETE {{baseUrl}}/api/devices/{{deviceId}}/assignment
-Authorization: Bearer {{token}}
-
-###
 PUT {{baseUrl}}/api/users/{{userId}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -87,17 +58,67 @@ GET {{baseUrl}}/api/users/not-a-uuid
 Authorization: Bearer {{token}}
 
 ###
-GET {{baseUrl}}/api/monitoring/consumption?userId={{userId}}&date={{day}}&tz=Europe/Bucharest
-Authorization: Bearer {{token}}
-
-###
-GET {{baseUrl}}/api/monitoring/consumption?userId={{userId}}&date={{day}}&tz=Europe/Bucharest&deviceId={{deviceId}}
-Authorization: Bearer {{token}}
-
-###
 GET {{baseUrl}}/api/support/history?userId={{userId}}
 Authorization: Bearer {{token}}
 
 ###
 GET {{baseUrl}}/api/support/conversations
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/api/nexus/overview
+Authorization: Bearer {{token}}
+
+###
+POST {{baseUrl}}/api/nexus/hosts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "web-01",
+  "hostname": "web-01.internal",
+  "ipAddress": "10.0.0.11",
+  "environment": "production",
+  "monitoringEnabled": true
+}
+
+###
+GET {{baseUrl}}/api/nexus/hosts
+Authorization: Bearer {{token}}
+
+###
+POST {{baseUrl}}/api/nexus/telemetry
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "hostId": "{{hostId}}",
+  "eventType": "INFRASTRUCTURE_METRIC",
+  "timestamp": "2026-12-18T10:00:00Z",
+  "cpuPercent": 97.5,
+  "ramPercent": 61.0,
+  "diskPercent": 44.0,
+  "apiResponseMs": 220
+}
+
+###
+POST {{baseUrl}}/api/nexus/security-events
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "hostId": "{{hostId}}",
+  "eventType": "FAILED_LOGIN",
+  "timestamp": "2026-12-18T10:00:00Z",
+  "username": "root",
+  "sourceIp": "203.0.113.7",
+  "outcome": "FAILURE"
+}
+
+###
+GET {{baseUrl}}/api/nexus/alerts?page=0&size=50
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/api/nexus/incidents?page=0&size=50
 Authorization: Bearer {{token}}

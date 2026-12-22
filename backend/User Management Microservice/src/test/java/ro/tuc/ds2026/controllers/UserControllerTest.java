@@ -17,11 +17,13 @@ import ro.tuc.ds2026.dtos.UserResponseDTO;
 import ro.tuc.ds2026.entities.Role;
 import ro.tuc.ds2026.controllers.handlers.exceptions.model.ResourceNotFoundException;
 import ro.tuc.ds2026.services.UserService;
+import ro.tuc.ds2026.repositories.UserRepository;
 
 @WebMvcTest(UserController.class)
 class UserControllerTest {
     @Autowired MockMvc mockMvc;
     @MockitoBean UserService service;
+    @MockitoBean UserRepository repository;
 
     @Test
     void missingUserReturns404() throws Exception {

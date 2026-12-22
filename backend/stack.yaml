@@ -1,18 +1,44 @@
 services:
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    environment:
+      INFO: 1
+      CONTAINERS: 1
+      SERVICES: 1
+      TASKS: 1
+      NETWORKS: 1
+      NODES: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [proxy-network]
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 64M
+      placement:
+        constraints: [node.role == manager]
+
   reverse-proxy:
     image: traefik:v3.6
     command:
       - "--providers.swarm=true"
+      - "--providers.swarm.endpoint=tcp://socket-proxy:2375"
       - "--providers.swarm.exposedbydefault=false"
-      - "--providers.swarm.network=energy-network"
+      - "--providers.swarm.network=nexus-network"
       - "--entrypoints.web.address=:80"
     ports:
-      - "80:80"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks: [energy-network]
+      - target: 80
+        published: 80
+        protocol: tcp
+        mode: host
+    networks: [nexus-network, proxy-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 256M
       placement:
         constraints: [node.role == manager]
 
@@ -20,7 +46,7 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:-change-this-user-db-password}
+      POSTGRES_PASSWORD_FILE: /run/secrets/POSTGRES_PASSWORD
       POSTGRES_DB: userdb
     volumes: [user-db-data:/var/lib/postgresql/data]
     healthcheck:
@@ -28,31 +54,21 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-    networks: [energy-network]
+    secrets:
+      - source: user_db_password
+        target: POSTGRES_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: 1
-
-  device-db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DEVICE_DB_PASSWORD:-change-this-device-db-password}
-      POSTGRES_DB: devicedb
-    volumes: [device-db-data:/var/lib/postgresql/data]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d devicedb"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks: [energy-network]
-    deploy:
-      replicas: 1
+      resources:
+        limits:
+          memory: 384M
 
   credential-db:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${CREDENTIAL_DB_PASSWORD:-change-this-credential-db-password}
+      POSTGRES_PASSWORD_FILE: /run/secrets/POSTGRES_PASSWORD
       POSTGRES_DB: credentialdb
     volumes: [credential-db-data:/var/lib/postgresql/data]
     healthcheck:
@@ -60,15 +76,21 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-    networks: [energy-network]
+    secrets:
+      - source: credential_db_password
+        target: POSTGRES_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 384M
 
   monitoring-db:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${MONITORING_DB_PASSWORD:-change-this-monitoring-db-password}
+      POSTGRES_PASSWORD_FILE: /run/secrets/POSTGRES_PASSWORD
       POSTGRES_DB: monitoringdb
     volumes: [monitoring-db-data:/var/lib/postgresql/data]
     healthcheck:
@@ -76,15 +98,21 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-    networks: [energy-network]
+    secrets:
+      - source: monitoring_db_password
+        target: POSTGRES_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 512M
 
   support-db:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${SUPPORT_DB_PASSWORD:-change-this-support-db-password}
+      POSTGRES_PASSWORD_FILE: /run/secrets/POSTGRES_PASSWORD
       POSTGRES_DB: supportdb
     volumes: [support-db-data:/var/lib/postgresql/data]
     healthcheck:
@@ -92,75 +120,119 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-    networks: [energy-network]
+    secrets:
+      - source: support_db_password
+        target: POSTGRES_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 384M
 
   sync-broker:
     image: rabbitmq:4-management-alpine
     environment:
-      RABBITMQ_DEFAULT_USER: ${SYNC_BROKER_USER:-sync}
-      RABBITMQ_DEFAULT_PASS: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
-    ports:
-      - "15673:15672"
+      DEFAULT_USER: ${SYNC_BROKER_USER:-sync}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        printf "default_user = %s\ndefault_pass = %s\n" "$$DEFAULT_USER" "$$(cat /run/secrets/RABBITMQ_DEFAULT_PASS)" > /etc/rabbitmq/conf.d/99-auth.conf
+        exec docker-entrypoint.sh rabbitmq-server
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 10s
       retries: 10
       start_period: 20s
-    networks: [energy-network]
+    secrets:
+      - source: sync_broker_password
+        target: RABBITMQ_DEFAULT_PASS
+    networks: [nexus-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 512M
 
   data-broker:
     image: rabbitmq:4-management-alpine
     environment:
-      RABBITMQ_DEFAULT_USER: ${DATA_BROKER_USER:-data}
-      RABBITMQ_DEFAULT_PASS: ${DATA_BROKER_PASSWORD:-change-this-data-broker-password}
+      DEFAULT_USER: ${DATA_BROKER_USER:-data}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        printf "default_user = %s\ndefault_pass = %s\n" "$$DEFAULT_USER" "$$(cat /run/secrets/RABBITMQ_DEFAULT_PASS)" > /etc/rabbitmq/conf.d/99-auth.conf
+        exec docker-entrypoint.sh rabbitmq-server
     ports:
       - "5672:5672"
-      - "15672:15672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 10s
       retries: 10
       start_period: 20s
-    networks: [energy-network]
+    secrets:
+      - source: data_broker_password
+        target: RABBITMQ_DEFAULT_PASS
+    networks: [nexus-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 512M
 
   authorization-service:
-    image: ems/authorization-service:latest
+    image: ${IMAGE_PREFIX:-}nexus/authorization-service:${IMAGE_TAG:-1.0.0}
     build:
       context: "./Authorization Microservice"
       dockerfile: Dockerfile
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      DDL_AUTO: ${DDL_AUTO:-validate}
       DB_IP: credential-db
       DB_PORT: 5432
       DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${CREDENTIAL_DB_PASSWORD:-change-this-credential-db-password}
       DB_NAME: credentialdb
       PORT: 8083
-      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-random-secret-of-at-least-32-bytes}
-      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-replace-this-internal-api-key}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
+      REFRESH_TOKEN_EXPIRATION_MS: ${REFRESH_TOKEN_EXPIRATION_MS:-604800000}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe123!}
       USER_SERVICE_URL: http://user-service:8081
-    networks: [energy-network]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8083; printf 'GET /actuator/health/liveness HTTP/1.0\\r\\n\\r\\n' >&3; head -n1 <&3 | grep -q 200"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    secrets:
+      - source: credential_db_password
+        target: DB_PASSWORD
+      - source: jwt_secret
+        target: JWT_SECRET
+      - source: internal_api_key
+        target: INTERNAL_API_KEY
+      - source: admin_password
+        target: ADMIN_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 512M
       labels:
         - "traefik.enable=true"
         - "traefik.http.routers.auth-service.rule=PathPrefix(`/api/auth`) && !PathPrefix(`/api/auth/internal`)"
         - "traefik.http.routers.auth-service.entrypoints=web"
         - "traefik.http.middlewares.auth-rewrite.replacepathregex.regex=^/api/auth(.*)"
         - "traefik.http.middlewares.auth-rewrite.replacepathregex.replacement=/auth$$1"
-        - "traefik.http.routers.auth-service.middlewares=auth-rewrite"
+        - "traefik.http.middlewares.auth-ratelimit.ratelimit.average=20"
+        - "traefik.http.middlewares.auth-ratelimit.ratelimit.period=1m"
+        - "traefik.http.middlewares.auth-ratelimit.ratelimit.burst=10"
+        - "traefik.http.routers.auth-service.middlewares=auth-ratelimit,auth-rewrite"
         - "traefik.http.services.auth-service.loadbalancer.server.port=8083"
         - "traefik.http.routers.auth-docs.rule=PathPrefix(`/swagger/auth/swagger-ui`) || PathPrefix(`/swagger/auth/v3/api-docs`)"
         - "traefik.http.routers.auth-docs.entrypoints=web"
@@ -172,30 +244,43 @@ services:
         - "traefik.http.middlewares.auth-check.forwardauth.authResponseHeaders=X-User-Id,X-User-Role"
 
   user-service:
-    image: ems/user-service:latest
+    image: ${IMAGE_PREFIX:-}nexus/user-service:${IMAGE_TAG:-1.0.0}
     build:
       context: "./User Management Microservice"
       dockerfile: Dockerfile
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      DDL_AUTO: ${DDL_AUTO:-validate}
       DB_IP: user-db
       DB_PORT: 5432
       DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${USER_DB_PASSWORD:-change-this-user-db-password}
       DB_NAME: userdb
       PORT: 8081
-      DEVICE_SERVICE_URL: http://device-service:8082
       AUTH_SERVICE_URL: http://authorization-service:8083
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-replace-this-internal-api-key}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
       SYNC_BROKER_HOST: sync-broker
       SYNC_BROKER_PORT: 5672
       SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
-      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
-    networks: [energy-network]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081; printf 'GET /actuator/health/liveness HTTP/1.0\\r\\n\\r\\n' >&3; head -n1 <&3 | grep -q 200"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    secrets:
+      - source: user_db_password
+        target: DB_PASSWORD
+      - source: internal_api_key
+        target: INTERNAL_API_KEY
+      - source: sync_broker_password
+        target: SYNC_BROKER_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 512M
       labels:
         - "traefik.enable=true"
         - "traefik.http.routers.user-service.rule=PathPrefix(`/api/users`)"
@@ -210,42 +295,8 @@ services:
         - "traefik.http.routers.user-docs.middlewares=user-docs-strip"
         - "traefik.http.middlewares.user-docs-strip.stripprefix.prefixes=/swagger/users"
 
-  device-service:
-    image: ems/device-service:latest
-    build:
-      context: "./Device Management Microservice"
-      dockerfile: Dockerfile
-    environment:
-      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
-      DB_IP: device-db
-      DB_PORT: 5432
-      DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DEVICE_DB_PASSWORD:-change-this-device-db-password}
-      DB_NAME: devicedb
-      PORT: 8082
-      SYNC_BROKER_HOST: sync-broker
-      SYNC_BROKER_PORT: 5672
-      SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
-      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
-    networks: [energy-network]
-    deploy:
-      replicas: 1
-      labels:
-        - "traefik.enable=true"
-        - "traefik.http.routers.device-service.rule=PathPrefix(`/api/devices`)"
-        - "traefik.http.routers.device-service.entrypoints=web"
-        - "traefik.http.middlewares.device-rewrite.replacepathregex.regex=^/api/devices(.*)"
-        - "traefik.http.middlewares.device-rewrite.replacepathregex.replacement=/device$$1"
-        - "traefik.http.routers.device-service.middlewares=auth-check,device-rewrite"
-        - "traefik.http.services.device-service.loadbalancer.server.port=8082"
-        - "traefik.http.routers.device-docs.rule=PathPrefix(`/swagger/devices/swagger-ui`) || PathPrefix(`/swagger/devices/v3/api-docs`)"
-        - "traefik.http.routers.device-docs.entrypoints=web"
-        - "traefik.http.routers.device-docs.service=device-service"
-        - "traefik.http.routers.device-docs.middlewares=device-docs-strip"
-        - "traefik.http.middlewares.device-docs-strip.stripprefix.prefixes=/swagger/devices"
-
   load-balancer:
-    image: ems/load-balancer:latest
+    image: ${IMAGE_PREFIX:-}nexus/load-balancer:${IMAGE_TAG:-1.0.0}
     build:
       context: "./Load Balancer Service"
       dockerfile: Dockerfile
@@ -255,44 +306,91 @@ services:
       DATA_BROKER_HOST: data-broker
       DATA_BROKER_PORT: 5672
       DATA_BROKER_USER: ${DATA_BROKER_USER:-data}
-      DATA_BROKER_PASSWORD: ${DATA_BROKER_PASSWORD:-change-this-data-broker-password}
       REPLICAS: ${MONITORING_REPLICAS:-3}
       REPLICA_WEIGHTS: ${REPLICA_WEIGHTS:-}
-    networks: [energy-network]
+      SOURCE_QUEUE: ${SOURCE_QUEUE:-nexus.events}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8086; printf 'GET /actuator/health/liveness HTTP/1.0\\r\\n\\r\\n' >&3; head -n1 <&3 | grep -q 200"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    secrets:
+      - source: data_broker_password
+        target: DATA_BROKER_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 512M
 
   monitoring-service:
-    image: ems/monitoring-service:latest
+    image: ${IMAGE_PREFIX:-}nexus/monitoring-service:${IMAGE_TAG:-1.0.0}
     build:
       context: "./Monitoring Microservice"
       dockerfile: Dockerfile
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      DDL_AUTO: ${DDL_AUTO:-validate}
       DB_IP: monitoring-db
       DB_PORT: 5432
       DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${MONITORING_DB_PASSWORD:-change-this-monitoring-db-password}
       DB_NAME: monitoringdb
       PORT: 8084
       INGEST_QUEUE: "ingest.{{.Task.Slot}}"
+      ALERT_COOLDOWN_SECONDS: ${ALERT_COOLDOWN_SECONDS:-300}
+      OFFLINE_AFTER_SECONDS: ${OFFLINE_AFTER_SECONDS:-120}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      SOURCE_QUEUE: ${SOURCE_QUEUE:-nexus.events}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+      NOTIFY_EMAIL_TO: ${NOTIFY_EMAIL_TO:-}
+      NOTIFY_EMAIL_FROM: ${NOTIFY_EMAIL_FROM:-}
+      NOTIFY_MIN_SEVERITY: ${NOTIFY_MIN_SEVERITY:-HIGH}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-localhost}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-25}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
       SYNC_BROKER_HOST: sync-broker
       SYNC_BROKER_PORT: 5672
       SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
-      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
       DATA_BROKER_HOST: data-broker
       DATA_BROKER_PORT: 5672
       DATA_BROKER_USER: ${DATA_BROKER_USER:-data}
-      DATA_BROKER_PASSWORD: ${DATA_BROKER_PASSWORD:-change-this-data-broker-password}
-    networks: [energy-network]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8084; printf 'GET /actuator/health/liveness HTTP/1.0\\r\\n\\r\\n' >&3; head -n1 <&3 | grep -q 200"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    secrets:
+      - source: monitoring_db_password
+        target: DB_PASSWORD
+      - source: sync_broker_password
+        target: SYNC_BROKER_PASSWORD
+      - source: data_broker_password
+        target: DATA_BROKER_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: ${MONITORING_REPLICAS:-3}
+      resources:
+        limits:
+          memory: 512M
       labels:
         - "traefik.enable=true"
-        - "traefik.http.routers.monitoring-service.rule=PathPrefix(`/api/monitoring`)"
+        - "traefik.http.routers.monitoring-service.rule=PathPrefix(`/api/nexus`)"
+        - "traefik.http.routers.monitoring-ingest.rule=PathPrefix(`/api/ingest`)"
+        - "traefik.http.routers.monitoring-ingest.entrypoints=web"
+        - "traefik.http.routers.monitoring-ingest.service=monitoring-service"
+        - "traefik.http.middlewares.monitoring-ingest-rewrite.replacepathregex.regex=^/api/ingest(.*)"
+        - "traefik.http.middlewares.monitoring-ingest-rewrite.replacepathregex.replacement=/ingest$$1"
+        - "traefik.http.middlewares.monitoring-ingest-limit.ratelimit.average=600"
+        - "traefik.http.middlewares.monitoring-ingest-limit.ratelimit.period=1m"
+        - "traefik.http.middlewares.monitoring-ingest-limit.ratelimit.burst=200"
+        - "traefik.http.routers.monitoring-ingest.middlewares=monitoring-ingest-limit,monitoring-ingest-rewrite"
         - "traefik.http.routers.monitoring-service.entrypoints=web"
-        - "traefik.http.middlewares.monitoring-rewrite.replacepathregex.regex=^/api/monitoring(.*)"
-        - "traefik.http.middlewares.monitoring-rewrite.replacepathregex.replacement=/monitoring$$1"
+        - "traefik.http.middlewares.monitoring-rewrite.replacepathregex.regex=^/api/nexus(.*)"
+        - "traefik.http.middlewares.monitoring-rewrite.replacepathregex.replacement=/nexus$$1"
         - "traefik.http.routers.monitoring-service.middlewares=auth-check,monitoring-rewrite"
         - "traefik.http.services.monitoring-service.loadbalancer.server.port=8084"
         - "traefik.http.routers.monitoring-docs.rule=PathPrefix(`/swagger/monitoring/swagger-ui`) || PathPrefix(`/swagger/monitoring/v3/api-docs`)"
@@ -302,22 +400,34 @@ services:
         - "traefik.http.middlewares.monitoring-docs-strip.stripprefix.prefixes=/swagger/monitoring"
 
   websocket-service:
-    image: ems/websocket-service:latest
+    image: ${IMAGE_PREFIX:-}nexus/websocket-service:${IMAGE_TAG:-1.0.0}
     build:
       context: "./WebSocket Microservice"
       dockerfile: Dockerfile
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
       PORT: 8085
-      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-random-secret-of-at-least-32-bytes}
-      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-*}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:?Set WS_ALLOWED_ORIGINS in backend/.env}
       SYNC_BROKER_HOST: sync-broker
       SYNC_BROKER_PORT: 5672
       SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
-      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
-    networks: [energy-network]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8085; printf 'GET /actuator/health/liveness HTTP/1.0\\r\\n\\r\\n' >&3; head -n1 <&3 | grep -q 200"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    secrets:
+      - source: jwt_secret
+        target: JWT_SECRET
+      - source: sync_broker_password
+        target: SYNC_BROKER_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: ${WEBSOCKET_REPLICAS:-2}
+      resources:
+        limits:
+          memory: 512M
       labels:
         - "traefik.enable=true"
         - "traefik.http.routers.ws-service.rule=PathPrefix(`/ws`)"
@@ -325,29 +435,42 @@ services:
         - "traefik.http.services.ws-service.loadbalancer.server.port=8085"
 
   support-service:
-    image: ems/support-service:latest
+    image: ${IMAGE_PREFIX:-}nexus/support-service:${IMAGE_TAG:-1.0.0}
     build:
       context: "./Customer Support Microservice"
       dockerfile: Dockerfile
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
+      DDL_AUTO: ${DDL_AUTO:-validate}
       DB_IP: support-db
       DB_PORT: 5432
       DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${SUPPORT_DB_PASSWORD:-change-this-support-db-password}
       DB_NAME: supportdb
       PORT: 8087
       SYNC_BROKER_HOST: sync-broker
       SYNC_BROKER_PORT: 5672
       SYNC_BROKER_USER: ${SYNC_BROKER_USER:-sync}
-      SYNC_BROKER_PASSWORD: ${SYNC_BROKER_PASSWORD:-change-this-sync-broker-password}
       SUPPORT_HANDOFF_MINUTES: ${SUPPORT_HANDOFF_MINUTES:-10}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_BASE_URL: ${AI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
       AI_MODEL: ${AI_MODEL:-gemini-flash-latest}
-    networks: [energy-network]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8087; printf 'GET /actuator/health/liveness HTTP/1.0\\r\\n\\r\\n' >&3; head -n1 <&3 | grep -q 200"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    secrets:
+      - source: support_db_password
+        target: DB_PASSWORD
+      - source: sync_broker_password
+        target: SYNC_BROKER_PASSWORD
+    networks: [nexus-network]
     deploy:
       replicas: ${SUPPORT_REPLICAS:-1}
+      resources:
+        limits:
+          memory: 512M
       labels:
         - "traefik.enable=true"
         - "traefik.http.routers.support-service.rule=PathPrefix(`/api/support`)"
@@ -363,29 +486,64 @@ services:
         - "traefik.http.middlewares.support-docs-strip.stripprefix.prefixes=/swagger/support"
 
   frontend:
-    image: ems/frontend:latest
+    image: ${IMAGE_PREFIX:-}nexus/frontend:${IMAGE_TAG:-1.0.0}
     build:
       context: ../frontend
       dockerfile: Dockerfile
-    networks: [energy-network]
+    networks: [nexus-network]
     deploy:
       replicas: 1
+      resources:
+        limits:
+          memory: 64M
       labels:
         - "traefik.enable=true"
         - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
         - "traefik.http.routers.frontend.entrypoints=web"
         - "traefik.http.routers.frontend.priority=1"
-        - "traefik.http.services.frontend.loadbalancer.server.port=80"
+        - "traefik.http.services.frontend.loadbalancer.server.port=8080"
+
+secrets:
+  admin_password:
+    file: ./.secrets/ADMIN_PASSWORD
+    name: nexus_admin_password_${SECRETS_TAG:?Run scripts/deploy.sh to create the secrets}
+  credential_db_password:
+    file: ./.secrets/CREDENTIAL_DB_PASSWORD
+    name: nexus_credential_db_password_${SECRETS_TAG:?Run scripts/deploy.sh to create the secrets}
+  data_broker_password:
+    file: ./.secrets/DATA_BROKER_PASSWORD
+    name: nexus_data_broker_password_${SECRETS_TAG:?Run scripts/deploy.sh to create the secrets}
+  internal_api_key:
+    file: ./.secrets/INTERNAL_API_KEY
+    name: nexus_internal_api_key_${SECRETS_TAG:?Run scripts/deploy.sh to create the secrets}
+  jwt_secret:
+    file: ./.secrets/JWT_SECRET
+    name: nexus_jwt_secret_${SECRETS_TAG:?Run scripts/deploy.sh to create the secrets}
+  monitoring_db_password:
+    file: ./.secrets/MONITORING_DB_PASSWORD
+    name: nexus_monitoring_db_password_${SECRETS_TAG:?Run scripts/deploy.sh to create the secrets}
+  support_db_password:
+    file: ./.secrets/SUPPORT_DB_PASSWORD
+    name: nexus_support_db_password_${SECRETS_TAG:?Run scripts/deploy.sh to create the secrets}
+  sync_broker_password:
+    file: ./.secrets/SYNC_BROKER_PASSWORD
+    name: nexus_sync_broker_password_${SECRETS_TAG:?Run scripts/deploy.sh to create the secrets}
+  user_db_password:
+    file: ./.secrets/USER_DB_PASSWORD
+    name: nexus_user_db_password_${SECRETS_TAG:?Run scripts/deploy.sh to create the secrets}
 
 volumes:
   user-db-data:
-  device-db-data:
   credential-db-data:
   monitoring-db-data:
   support-db-data:
 
 networks:
-  energy-network:
-    name: energy-network
+  nexus-network:
+    name: nexus-network
     driver: overlay
     attachable: true
+  proxy-network:
+    name: nexus-proxy-network
+    driver: overlay
+    internal: true

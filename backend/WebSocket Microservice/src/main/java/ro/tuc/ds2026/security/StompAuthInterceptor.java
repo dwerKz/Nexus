@@ -18,6 +18,9 @@ import io.jsonwebtoken.JwtException;
 public class StompAuthInterceptor implements ChannelInterceptor {
     public static final String SEND_DESTINATION = "/app/chat.send";
     public static final String ADMIN_CHAT_TOPIC = "/topic/admin/chat";
+    public static final String NEXUS_TOPIC = "/topic/nexus";
+    public static final Set<String> ADMIN_DESTINATIONS = Set.of(ADMIN_CHAT_TOPIC);
+    public static final Set<String> STAFF_DESTINATIONS = Set.of(NEXUS_TOPIC);
     public static final Set<String> USER_DESTINATIONS =
             Set.of("/user/queue/notifications", "/user/queue/chat", "/user/queue/errors");
 
@@ -61,14 +64,20 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         if (destination != null && USER_DESTINATIONS.contains(destination)) {
             return;
         }
-        if (ADMIN_CHAT_TOPIC.equals(destination) && user.isAdmin()) {
+        if (destination != null && ADMIN_DESTINATIONS.contains(destination) && user.isAdmin()) {
+            return;
+        }
+        if (destination != null && STAFF_DESTINATIONS.contains(destination) && (user.isAdmin() || user.isAnalyst())) {
             return;
         }
         throw new MessagingException("Subscription not allowed: " + destination);
     }
 
     private void authorizeSend(StompHeaderAccessor accessor) {
-        userOf(accessor);
+        SessionUser user = userOf(accessor);
+        if (user.isAnalyst()) {
+            throw new MessagingException("Read-only accounts cannot send messages");
+        }
         if (!SEND_DESTINATION.equals(accessor.getDestination())) {
             throw new MessagingException("Destination not allowed: " + accessor.getDestination());
         }

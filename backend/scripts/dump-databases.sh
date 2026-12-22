@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-STACK="${STACK_NAME:-ems}"
+STACK="${STACK_NAME:-nexus}"
 DB_USER="${DB_USER:-postgres}"
 mkdir -p ../database-dumps
 
@@ -17,7 +17,6 @@ dump() {
 }
 
 dump user-db userdb
-dump device-db devicedb
 dump credential-db credentialdb
 dump monitoring-db monitoringdb
 dump support-db supportdb

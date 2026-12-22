@@ -14,6 +14,10 @@ public record SessionUser(String userId, String username, String role, Instant e
         return "ADMIN".equals(role);
     }
 
+    public boolean isAnalyst() {
+        return "ANALYST".equals(role);
+    }
+
     public boolean isExpired() {
         return expiresAt.isBefore(Instant.now());
     }

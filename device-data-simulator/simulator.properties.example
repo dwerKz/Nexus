@@ -1,10 +1,10 @@
 host=localhost
 port=5672
 user=data
-password=DataBroker_2026_p9Tz
-queue=device.measurements
+password=CHANGE_ME_DATA_BROKER_PASSWORD
+queue=nexus.events
 
-devices=
+hosts=
 
 interval-minutes=10
 speed=1

@@ -30,37 +30,6 @@ class ForwardAuthControllerTest {
     }
 
     @Test
-    void clientReadsOwnDevices() {
-        UUID id = UUID.randomUUID();
-        loginAs(id, "CLIENT");
-
-        ResponseEntity<Void> response = controller.validate("Bearer valid", "/api/devices?userId=" + id, "GET");
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(id.toString(), response.getHeaders().getFirst("X-User-Id"));
-    }
-
-    @Test
-    void clientCannotReadOtherDevices() {
-        loginAs(UUID.randomUUID(), "CLIENT");
-
-        ResponseEntity<Void> response = controller.validate(
-                "Bearer valid", "/api/devices?userId=" + UUID.randomUUID(), "GET");
-
-        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
-    }
-
-    @Test
-    void internalDeviceRouteIsBlocked() {
-        loginAs(UUID.randomUUID(), "ADMIN");
-
-        ResponseEntity<Void> response = controller.validate(
-                "Bearer valid", "/api/devices/assignment/user/" + UUID.randomUUID(), "DELETE");
-
-        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
-    }
-
-    @Test
     void internalUserRouteIsBlocked() {
         loginAs(UUID.randomUUID(), "ADMIN");
 
@@ -70,32 +39,28 @@ class ForwardAuthControllerTest {
     }
 
     @Test
-    void clientReadsOwnConsumption() {
-        UUID id = UUID.randomUUID();
-        loginAs(id, "CLIENT");
+    void routeWithASharedPrefixIsNotAllowed() {
+        loginAs(UUID.randomUUID(), "ADMIN");
 
-        ResponseEntity<Void> response = controller.validate(
-                "Bearer valid", "/api/monitoring/consumption?userId=" + id + "&date=2026-11-10", "GET");
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-    }
-
-    @Test
-    void clientCannotReadOtherConsumption() {
-        loginAs(UUID.randomUUID(), "CLIENT");
-
-        ResponseEntity<Void> response = controller.validate(
-                "Bearer valid", "/api/monitoring/consumption?userId=" + UUID.randomUUID(), "GET");
+        ResponseEntity<Void> response = controller.validate("Bearer valid", "/api/usersfoo", "GET");
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
     }
 
     @Test
-    void adminReadsMonitoring() {
+    void clientCannotReadNexus() {
+        loginAs(UUID.randomUUID(), "CLIENT");
+
+        ResponseEntity<Void> response = controller.validate("Bearer valid", "/api/nexus/overview", "GET");
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
+    void adminReadsNexus() {
         loginAs(UUID.randomUUID(), "ADMIN");
 
-        ResponseEntity<Void> response = controller.validate(
-                "Bearer valid", "/api/monitoring/consumption?userId=" + UUID.randomUUID(), "GET");
+        ResponseEntity<Void> response = controller.validate("Bearer valid", "/api/nexus/overview", "GET");
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
     }
@@ -139,5 +104,43 @@ class ForwardAuthControllerTest {
                 controller.validate("Bearer valid", "/api/support/conversations", "GET").getStatusCode());
         assertEquals(HttpStatus.OK, controller.validate(
                 "Bearer valid", "/api/support/history?userId=" + UUID.randomUUID(), "GET").getStatusCode());
+    }
+
+    @Test
+    void analystReadsNexus() {
+        loginAs(UUID.randomUUID(), "ANALYST");
+
+        ResponseEntity<Void> response = controller.validate("Bearer valid", "/api/nexus/alerts?page=0", "GET");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    void analystCannotChangeAnything() {
+        loginAs(UUID.randomUUID(), "ANALYST");
+
+        assertEquals(HttpStatus.FORBIDDEN,
+                controller.validate("Bearer valid", "/api/nexus/alerts/1/status", "PUT").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+                controller.validate("Bearer valid", "/api/nexus/hosts", "POST").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+                controller.validate("Bearer valid", "/api/nexus/dead-letters/replay", "POST").getStatusCode());
+    }
+
+    @Test
+    void analystCannotReadUsersOrSupport() {
+        loginAs(UUID.randomUUID(), "ANALYST");
+
+        assertEquals(HttpStatus.FORBIDDEN, controller.validate("Bearer valid", "/api/users", "GET").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, controller.validate("Bearer valid", "/api/support/conversations", "GET").getStatusCode());
+    }
+
+    @Test
+    void hostIngestionIsNotReachableWithAUserToken() {
+        loginAs(UUID.randomUUID(), "ADMIN");
+
+        ResponseEntity<Void> response = controller.validate("Bearer valid", "/api/ingest/telemetry", "POST");
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
     }
 }

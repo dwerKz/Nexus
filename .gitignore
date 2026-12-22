@@ -1,8 +1,24 @@
+# Java / Maven
 **/target/
+
+# IDEs
 .idea/
 .vscode/
 *.iml
+
+# Secrets
 .env
-.DS_Store
+**/.env
+
+# Node / frontend build output
 **/node_modules/
-frontend/dist/
+**/dist/
+
+# OS files
+.DS_Store
+
+.secrets/
+database-dumps/
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/

@@ -14,7 +14,7 @@ public class Main {
             config = SimulatorConfig.load(args);
         } catch (IllegalArgumentException ex) {
             System.err.println(ex.getMessage());
-            System.err.println("Settings: --host --port --user --password --vhost --queue --devices --interval-minutes"
+            System.err.println("Settings: --host --port --user --password --vhost --queue --hosts --interval-minutes"
                     + " --speed --start --seed --stop-at-now --headless --config");
             System.exit(2);
             return;

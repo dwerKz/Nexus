@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Box, Chip, IconButton, List, ListItemButton, ListItemText, Paper, Stack, TextField, Typography } from '@mui/material';
 import SendIcon from '@mui/icons-material/Send';
 import type { AuthSession } from '../api';
@@ -47,6 +47,10 @@ export default function AdminChatPanel({ session, active, onUnreadChange, onUnau
   selectedRef.current = selected;
   const activeRef = useRef(active);
   activeRef.current = active;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const unreadRef = useRef(onUnreadChange);
+  unreadRef.current = onUnreadChange;
 
   const { connected, send } = useRealtime(session, {
     onAdminChat: (message) => {
@@ -59,16 +63,19 @@ export default function AdminChatPanel({ session, active, onUnreadChange, onUnau
     onError: setError,
   });
 
-  function handleError(e: unknown) {
+  const unauthorizedRef = useRef(onUnauthorized);
+  unauthorizedRef.current = onUnauthorized;
+
+  const handleError = useCallback((e: unknown) => {
     if (e instanceof ApiError && e.status === 401) {
-      onUnauthorized();
+      unauthorizedRef.current();
       return;
     }
     setError(e instanceof Error ? e.message : 'Something went wrong');
-  }
+  }, []);
 
   useEffect(() => {
-    fetchConversations(session)
+    fetchConversations(sessionRef.current)
       .then((loaded) =>
         setConversations((current) => {
           const known = new Set(current.map((item) => item.userId));
@@ -77,10 +84,10 @@ export default function AdminChatPanel({ session, active, onUnreadChange, onUnau
         })
       )
       .catch(handleError);
-  }, []);
+  }, [handleError]);
 
   useEffect(() => {
-    onUnreadChange(conversations.reduce((total, item) => total + item.unread, 0));
+    unreadRef.current(conversations.reduce((total, item) => total + item.unread, 0));
   }, [conversations]);
 
   useEffect(() => {
@@ -129,7 +136,7 @@ export default function AdminChatPanel({ session, active, onUnreadChange, onUnau
 
   return (
     <Paper sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '300px 1fr' }, height: 560, overflow: 'hidden' }}>
-      <Box sx={{ borderRight: { md: '1px solid #e5e9ef' }, overflowY: 'auto', maxHeight: { xs: 200, md: 'none' } }}>
+      <Box sx={{ borderRight: { md: '1px solid #262B36' }, overflowY: 'auto', maxHeight: { xs: 200, md: 'none' } }}>
         <Typography variant="h6" sx={{ p: 2 }}>Conversations</Typography>
         <List disablePadding>
           {conversations.map((item) => (
@@ -149,7 +156,7 @@ export default function AdminChatPanel({ session, active, onUnreadChange, onUnau
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ p: 2, borderBottom: '1px solid #e5e9ef' }}>
+        <Stack direction="row" alignItems="center" spacing={1} sx={{ p: 2, borderBottom: '1px solid #262B36' }}>
           <Typography variant="h6" sx={{ flex: 1 }}>
             {current ? current.username || current.userId : 'Select a conversation'}
           </Typography>
@@ -168,7 +175,7 @@ export default function AdminChatPanel({ session, active, onUnreadChange, onUnau
           <div ref={end} />
         </Stack>
 
-        <Stack direction="row" spacing={1} alignItems="flex-end" sx={{ p: 1.5, borderTop: '1px solid #e5e9ef' }}>
+        <Stack direction="row" spacing={1} alignItems="flex-end" sx={{ p: 1.5, borderTop: '1px solid #262B36' }}>
           <TextField
             fullWidth
             size="small"

@@ -66,6 +66,7 @@ export default function UserDialog({ user, error, onClose, onSave }: Props) {
               onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
             >
               <MenuItem value="CLIENT">CLIENT</MenuItem>
+              <MenuItem value="ANALYST">ANALYST</MenuItem>
               <MenuItem value="ADMIN">ADMIN</MenuItem>
             </TextField>
           </Stack>

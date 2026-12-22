@@ -1,35 +1,29 @@
 package ro.tuc.ds2026.messaging;
 
-import java.math.BigDecimal;
+import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 public class DataMessage {
     private String timestamp;
-
-    @JsonProperty("device_id")
-    private String deviceId;
-
-    @JsonProperty("measurement_value")
-    private BigDecimal measurementValue;
+    @JsonProperty("event_id")
+    private String eventId;
+    @JsonProperty("host_id")
+    private String hostId;
+    @JsonProperty("event_type")
+    private String eventType;
+    private Map<String, Object> payload;
 
     public DataMessage() { }
 
-    public DataMessage(String timestamp, String deviceId, BigDecimal measurementValue) {
-        this.timestamp = timestamp;
-        this.deviceId = deviceId;
-        this.measurementValue = measurementValue;
-    }
-
     public String getTimestamp() { return timestamp; }
-
     public void setTimestamp(String timestamp) { this.timestamp = timestamp; }
-
-    public String getDeviceId() { return deviceId; }
-
-    public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
-
-    public BigDecimal getMeasurementValue() { return measurementValue; }
-
-    public void setMeasurementValue(BigDecimal measurementValue) { this.measurementValue = measurementValue; }
+    public String getEventId() { return eventId; }
+    public void setEventId(String eventId) { this.eventId = eventId; }
+    public String getHostId() { return hostId; }
+    public void setHostId(String hostId) { this.hostId = hostId; }
+    public String getEventType() { return eventType; }
+    public void setEventType(String eventType) { this.eventType = eventType; }
+    public Map<String, Object> getPayload() { return payload; }
+    public void setPayload(Map<String, Object> payload) { this.payload = payload; }
 }

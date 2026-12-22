@@ -32,19 +32,16 @@ public class UserService {
     private static final Logger LOGGER = LoggerFactory.getLogger(UserService.class);
     private final UserRepository repository;
     private final RestClient restClient;
-    private final String deviceServiceUrl;
     private final String authServiceUrl;
     private final String internalApiKey;
     private final SyncPublisher publisher;
 
     public UserService(UserRepository repository, RestClient restClient,
-                       @Value("${device.service.url:http://localhost:8082}") String deviceServiceUrl,
                        @Value("${auth.service.url:http://localhost:8083}") String authServiceUrl,
-                       @Value("${auth.internal-api-key:local-internal-key-change-me}") String internalApiKey,
+                       @Value("${auth.internal-api-key}") String internalApiKey,
                        SyncPublisher publisher) {
         this.repository = repository;
         this.restClient = restClient;
-        this.deviceServiceUrl = deviceServiceUrl;
         this.authServiceUrl = authServiceUrl;
         this.internalApiKey = internalApiKey;
         this.publisher = publisher;
@@ -139,10 +136,6 @@ public class UserService {
     public void delete(UUID id) {
         User user = getOrThrow(id);
         try {
-            restClient.delete()
-                    .uri(deviceServiceUrl + "/device/assignment/user/{userId}", id)
-                    .retrieve()
-                    .toBodilessEntity();
             restClient.delete()
                     .uri(authServiceUrl + "/auth/internal/credentials/{userId}", id)
                     .header("X-Internal-Api-Key", internalApiKey)

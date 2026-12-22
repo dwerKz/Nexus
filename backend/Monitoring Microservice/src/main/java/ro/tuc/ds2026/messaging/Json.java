@@ -1,6 +1,7 @@
 package ro.tuc.ds2026.messaging;
 
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class Json {
@@ -19,6 +20,14 @@ public final class Json {
             return MAPPER.readValue(body, type);
         } catch (RuntimeException ex) {
             throw new IllegalArgumentException("Malformed " + type.getSimpleName() + " message", ex);
+        }
+    }
+
+    public static JsonNode tree(String text) {
+        try {
+            return MAPPER.readTree(text);
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("Malformed JSON", ex);
         }
     }
 }

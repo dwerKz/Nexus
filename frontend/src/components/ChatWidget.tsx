@@ -71,7 +71,7 @@ export default function ChatWidget({ open, unread, connected, messages, onToggle
           <Stack spacing={1} sx={{ flex: 1, overflowY: 'auto', p: 1.5, bgcolor: 'background.default' }}>
             {messages.length === 0 && (
               <Typography color="text.secondary" variant="body2" textAlign="center" py={4}>
-                Ask a question about your devices or consumption. An administrator can also answer you here.
+                Ask a question about NEXUS hosts or alerts. An administrator can also answer you here.
               </Typography>
             )}
             {messages.map((message) => (
@@ -80,7 +80,7 @@ export default function ChatWidget({ open, unread, connected, messages, onToggle
             <div ref={end} />
           </Stack>
 
-          <Box sx={{ p: 1, borderTop: '1px solid #e5e9ef' }}>
+          <Box sx={{ p: 1, borderTop: '1px solid #262B36' }}>
             <Stack direction="row" spacing={1} alignItems="flex-end">
               <TextField
                 fullWidth

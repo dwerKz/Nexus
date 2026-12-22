@@ -43,21 +43,21 @@ class RuleEngineTest {
     }
 
     @Test
-    void deviceAndConsumptionQuestionsAreAnswered() {
-        assertEquals("consumption", rule("How do I see my consumption?"));
-        assertEquals("consumption", rule("where is the kWh chart"));
-        assertEquals("devices", rule("which meters do I have"));
+    void metricAndHostQuestionsAreAnswered() {
+        assertEquals("metrics", rule("How do I see my CPU usage?"));
+        assertEquals("metrics", rule("where is the latency chart"));
+        assertEquals("hosts", rule("which servers are monitored"));
     }
 
     @Test
     void alertQuestionsAreAnswered() {
         assertEquals("alerts", rule("Why did I get a notification?"));
-        assertEquals("alerts", rule("what is the maximum of my meter"));
+        assertEquals("alerts", rule("what is the threshold"));
     }
 
     @Test
     void generalQuestionsAreAnswered() {
-        assertEquals("price", rule("how much does it cost"));
+        assertEquals("incidents", rule("what is an incident"));
         assertEquals("contact", rule("what is your email"));
         assertEquals("contact", rule("I want to talk to the administrator"));
         assertEquals("contact", rule("admin"));
@@ -69,7 +69,7 @@ class RuleEngineTest {
     @Test
     void specificRulesWinOverGreetings() {
         assertEquals("password", rule("Hello, I forgot my password"));
-        assertEquals("consumption", rule("hi, how do I see my consumption"));
+        assertEquals("metrics", rule("hi, how do I see my cpu chart"));
     }
 
     @Test

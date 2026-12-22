@@ -18,7 +18,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final String[] allowedOriginPatterns;
 
     public WebSocketConfig(StompAuthInterceptor authInterceptor,
-                           @Value("${ws.allowed-origin-patterns:*}") String[] allowedOriginPatterns) {
+                           @Value("${ws.allowed-origin-patterns}") String[] allowedOriginPatterns) {
         this.authInterceptor = authInterceptor;
         this.allowedOriginPatterns = allowedOriginPatterns;
     }

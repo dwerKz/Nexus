@@ -17,6 +17,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.server.ResponseStatusException;
 import ro.tuc.ds2026.controllers.handlers.exceptions.model.ResourceConflictException;
 import ro.tuc.ds2026.controllers.handlers.exceptions.model.ResourceNotFoundException;
+import ro.tuc.ds2026.controllers.handlers.exceptions.model.ServiceUnavailableException;
+import ro.tuc.ds2026.controllers.handlers.exceptions.model.UnauthorizedException;
 
 @RestControllerAdvice
 public class RestExceptionHandler {
@@ -30,6 +32,17 @@ public class RestExceptionHandler {
     @ExceptionHandler(ResourceConflictException.class)
     public ResponseEntity<Map<String, Object>> handleConflict(ResourceConflictException ex) {
         return response(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<Map<String, Object>> handleUnauthorized(UnauthorizedException ex) {
+        return response(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnavailable(ServiceUnavailableException ex) {
+        LOGGER.warn("Dependency unavailable: {}", ex.getMessage(), ex.getCause());
+        return response(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 
     @ExceptionHandler(ResponseStatusException.class)

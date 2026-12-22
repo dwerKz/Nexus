@@ -43,7 +43,7 @@ public class MeasurementDistributor {
     private volatile Channel publishChannel;
 
     public MeasurementDistributor(@Qualifier("dataBroker") BrokerSettings settings, ReplicaSelector selector,
-                                  @Value("${lb.source-queue:device.measurements}") String sourceQueue) {
+                                  @Value("${lb.source-queue:nexus.events}") String sourceQueue) {
         this.settings = settings;
         this.selector = selector;
         this.sourceQueue = sourceQueue;
@@ -108,7 +108,7 @@ public class MeasurementDistributor {
     private void onDelivery(String consumerTag, Delivery delivery) throws IOException {
         long tag = delivery.getEnvelope().getDeliveryTag();
         try {
-            int replica = selector.select(deviceOf(delivery.getBody()));
+            int replica = selector.select(hostOf(delivery.getBody()));
             publishChannel.basicPublish("", IngestTopology.queueFor(replica), PROPERTIES, delivery.getBody());
             publishChannel.waitForConfirmsOrDie(5000);
             consumeChannel.basicAck(tag, false);
@@ -119,14 +119,28 @@ public class MeasurementDistributor {
             }
         } catch (IllegalArgumentException ex) {
             rejected.incrementAndGet();
-            LOGGER.warn("Dropping invalid message: {}", ex.getMessage());
-            consumeChannel.basicReject(tag, false);
+            LOGGER.warn("Moving invalid message to the dead-letter queue: {}", ex.getMessage());
+            deadLetter(delivery, tag);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             consumeChannel.basicNack(tag, false, true);
         } catch (Exception ex) {
             LOGGER.error("Could not forward the message, it will be redelivered", ex);
             sleep(1000);
+            consumeChannel.basicNack(tag, false, true);
+        }
+    }
+
+    private void deadLetter(Delivery delivery, long tag) throws IOException {
+        try {
+            publishChannel.basicPublish("", IngestTopology.DEAD_LETTER_QUEUE, PROPERTIES, delivery.getBody());
+            publishChannel.waitForConfirmsOrDie(5000);
+            consumeChannel.basicAck(tag, false);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            consumeChannel.basicNack(tag, false, true);
+        } catch (Exception ex) {
+            LOGGER.error("Could not store the message in the dead-letter queue, it will be redelivered", ex);
             consumeChannel.basicNack(tag, false, true);
         }
     }
@@ -142,12 +156,12 @@ public class MeasurementDistributor {
         return text.toString();
     }
 
-    static String deviceOf(byte[] body) {
+    static String hostOf(byte[] body) {
         DataMessage message = Json.read(body, DataMessage.class);
-        if (message.getDeviceId() == null) {
-            throw new IllegalArgumentException("device_id is required");
+        if (message.getHostId() == null) {
+            throw new IllegalArgumentException("host_id is required");
         }
-        return UUID.fromString(message.getDeviceId()).toString();
+        return UUID.fromString(message.getHostId()).toString();
     }
 
     private static void sleep(long millis) {

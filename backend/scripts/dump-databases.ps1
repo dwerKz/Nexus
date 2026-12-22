@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
-$stack = if ($env:STACK_NAME) { $env:STACK_NAME } else { 'ems' }
+$stack = if ($env:STACK_NAME) { $env:STACK_NAME } else { 'nexus' }
 $user = if ($env:DB_USER) { $env:DB_USER } else { 'postgres' }
 New-Item -ItemType Directory -Force -Path ../database-dumps | Out-Null
 
@@ -13,7 +13,6 @@ function Dump($service, $database) {
 }
 
 Dump 'user-db' 'userdb'
-Dump 'device-db' 'devicedb'
 Dump 'credential-db' 'credentialdb'
 Dump 'monitoring-db' 'monitoringdb'
 Dump 'support-db' 'supportdb'

@@ -7,8 +7,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
@@ -32,37 +30,26 @@ public class NotificationPublisher {
         this.settings = settings;
     }
 
-    public void publishAfterCommit(OverconsumptionAlert alert) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    publish(alert);
-                }
-            });
-        } else {
-            publish(alert);
-        }
+    public void publishNexus(NexusNotification notification) {
+        publishRaw(Json.toBytes(notification));
     }
 
-    public synchronized void publish(OverconsumptionAlert alert) {
+    private synchronized void publishRaw(byte[] body) {
         try {
-            byte[] body = Json.toBytes(alert);
             for (int attempt = 1; attempt <= 3; attempt++) {
                 try {
                     ensureChannel();
                     channel.basicPublish(NotificationTopology.EXCHANGE, "", PROPERTIES, body);
-                    LOGGER.info("Published overconsumption alert of device {} for user {}", alert.deviceId(), alert.userId());
                     return;
                 } catch (IOException | TimeoutException | RuntimeException ex) {
-                    LOGGER.warn("Publish attempt {} of the overconsumption alert failed: {}", attempt, ex.getMessage());
+                    LOGGER.warn("Publish attempt {} of a NEXUS notification failed: {}", attempt, ex.getMessage());
                     close();
                     sleep(500);
                 }
             }
-            LOGGER.error("Could not publish the overconsumption alert of device {}", alert.deviceId());
+            LOGGER.error("Could not publish a NEXUS notification");
         } catch (RuntimeException ex) {
-            LOGGER.error("Could not publish the overconsumption alert of device {}", alert.deviceId(), ex);
+            LOGGER.error("Could not publish a NEXUS notification", ex);
         }
     }
 

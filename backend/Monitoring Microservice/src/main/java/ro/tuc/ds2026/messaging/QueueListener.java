@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.Delivery;
+import com.rabbitmq.client.MessageProperties;
 
 public class QueueListener {
     private static final Logger LOGGER = LoggerFactory.getLogger(QueueListener.class);
@@ -81,13 +82,24 @@ public class QueueListener {
             handler.handle(delivery.getBody());
             channel.basicAck(tag, false);
         } catch (IllegalArgumentException ex) {
-            LOGGER.warn("Dropping invalid message from {}: {}", queue, ex.getMessage());
-            channel.basicReject(tag, false);
+            LOGGER.warn("Moving invalid message from {} to the dead-letter queue: {}", queue, ex.getMessage());
+            deadLetter(channel, delivery, tag);
         } catch (Exception ex) {
-            LOGGER.error("Could not process message from {}, it will be redelivered", queue, ex);
+            if (delivery.getEnvelope().isRedeliver()) {
+                LOGGER.error("Message from {} failed again, moving it to the dead-letter queue", queue, ex);
+                deadLetter(channel, delivery, tag);
+                return;
+            }
+            LOGGER.error("Could not process message from {}, it will be redelivered once", queue, ex);
             sleep(1000);
             channel.basicNack(tag, false, true);
         }
+    }
+
+    private void deadLetter(Channel channel, Delivery delivery, long tag) throws IOException {
+        channel.basicPublish("", IngestTopology.DEAD_LETTER_QUEUE, MessageProperties.PERSISTENT_BASIC,
+                delivery.getBody());
+        channel.basicAck(tag, false);
     }
 
     private static void sleep(long millis) {

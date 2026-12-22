@@ -18,7 +18,7 @@ public class JwtService {
     private final long expirationMs;
 
     public JwtService(@Value("${security.jwt.secret}") String secret,
-                      @Value("${security.jwt.expiration-ms:86400000}") long expirationMs) {
+                      @Value("${security.jwt.expiration-ms:900000}") long expirationMs) {
         byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) {
             throw new IllegalArgumentException("JWT secret must contain at least 32 bytes");

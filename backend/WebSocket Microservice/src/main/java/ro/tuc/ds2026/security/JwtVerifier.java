@@ -16,7 +16,7 @@ import io.jsonwebtoken.security.Keys;
 
 @Component
 public class JwtVerifier {
-    private static final Set<String> ROLES = Set.of("ADMIN", "CLIENT");
+    private static final Set<String> ROLES = Set.of("ADMIN", "ANALYST", "CLIENT");
 
     private final SecretKey key;
 

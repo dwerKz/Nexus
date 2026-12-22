@@ -115,6 +115,25 @@ class StompAuthInterceptorTest {
     }
 
     @Test
+    void adminMaySubscribeToTheNexusTopic() {
+        interceptor.preSend(frame(StompCommand.SUBSCRIBE, "/topic/nexus", null, session("ADMIN")), channel);
+    }
+
+    @Test
+    void analystMaySubscribeToTheNexusTopicButNotToTheAdminChat() {
+        interceptor.preSend(frame(StompCommand.SUBSCRIBE, "/topic/nexus", null, session("ANALYST")), channel);
+
+        assertThrows(MessagingException.class, () -> interceptor.preSend(
+                frame(StompCommand.SUBSCRIBE, "/topic/admin/chat", null, session("ANALYST")), channel));
+    }
+
+    @Test
+    void clientCannotSubscribeToTheNexusTopic() {
+        assertThrows(MessagingException.class, () -> interceptor.preSend(
+                frame(StompCommand.SUBSCRIBE, "/topic/nexus", null, session("CLIENT")), channel));
+    }
+
+    @Test
     void subscriptionWithoutASessionUserIsRejected() {
         assertThrows(MessagingException.class, () -> interceptor.preSend(
                 frame(StompCommand.SUBSCRIBE, "/user/queue/chat", null, null), channel));
@@ -129,6 +148,12 @@ class StompAuthInterceptorTest {
     @Test
     void clientMaySendToTheChatEndpoint() {
         interceptor.preSend(frame(StompCommand.SEND, "/app/chat.send", null, session("CLIENT")), channel);
+    }
+
+    @Test
+    void analystCannotSendToTheChatEndpoint() {
+        assertThrows(MessagingException.class, () -> interceptor.preSend(
+                frame(StompCommand.SEND, "/app/chat.send", null, session("ANALYST")), channel));
     }
 
     @Test
