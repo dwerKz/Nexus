@@ -15,6 +15,7 @@
 	<description>Load Balancing Service (A3)</description>
 	<properties>
 		<java.version>25</java.version>
+		<tomcat.version>11.0.30</tomcat.version>
 	</properties>
 	<dependencies>
 
