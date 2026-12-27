@@ -1,128 +1,169 @@
-# NEXUS
+<h1 align="center">NEXUS</h1>
 
-NEXUS is a distributed cloud infrastructure observability and cybersecurity monitoring platform.
+<p align="center">
+  Infrastructure observability and security monitoring platform built from Java microservices, RabbitMQ and a React dashboard.
+</p>
 
-## Capabilities
+<p align="center">
+  <a href="https://github.com/dwerKz/Nexus/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/dwerKz/Nexus/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Java 25" src="https://img.shields.io/badge/Java-25-ED8B00?logo=openjdk&logoColor=white">
+  <img alt="Spring Boot 4" src="https://img.shields.io/badge/Spring%20Boot-4-6DB33F?logo=springboot&logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white">
+  <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white">
+  <img alt="RabbitMQ 4" src="https://img.shields.io/badge/RabbitMQ-4-FF6600?logo=rabbitmq&logoColor=white">
+  <img alt="Docker Swarm" src="https://img.shields.io/badge/Docker-Swarm-2496ED?logo=docker&logoColor=white">
+  <img alt="Traefik 3" src="https://img.shields.io/badge/Traefik-3-24A1C1?logo=traefikproxy&logoColor=white">
+  <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue">
+</p>
 
-- Register monitored hosts and control monitoring state.
-- Ingest infrastructure metrics, application events, and security events.
-- Persist metrics, alerts, incidents, detection rules, and incident history.
-- Detect repeated authentication failures and infrastructure/application anomalies.
-- Acknowledge or resolve alerts and track incidents with their related events and history.
-- Raise a critical incident when a login succeeds after repeated failures, and attach later failures to the open incident.
-- Scope detection rules to one host, schedule maintenance windows that silence alerts, and keep an audit log of every change.
-- Receive HIGH and CRITICAL alerts and incidents by webhook (Slack compatible) or email.
-- Let agents send readings with a per-host API key, one by one or in batches.
-- Give read-only access to analysts (the `ANALYST` role).
-- Publish real-time NEXUS updates through STOMP/WebSocket.
-- Preserve distributed RabbitMQ, consistent-hash load balancing, PostgreSQL, Traefik, and Docker Swarm patterns.
+![Overview dashboard](docs/screenshots/overview.png)
 
-## Main Services
+NEXUS collects infrastructure metrics, security events and application events from hosts, detects anomalies with configurable rules, opens alerts and incidents, and pushes every change to the browser in real time. It started as a Distributed Systems course project at UTCN and was rebuilt into a monitoring platform with a complete operations story: migrations, secrets, CI, backups and a runbook.
 
-- Authorization
-- User Management
-- Monitoring/NEXUS processing
-- Load Balancer
-- WebSocket
-- Customer Support
-- Frontend
+## Screenshots
 
-## Run Locally
+| Hosts | Alerts |
+| --- | --- |
+| ![Hosts](docs/screenshots/hosts.png) | ![Alerts](docs/screenshots/alerts.png) |
+| **Incidents** | **Maintenance windows** |
+| ![Incidents](docs/screenshots/incidents.png) | ![Maintenance](docs/screenshots/maintenance.png) |
 
-```powershell
-cd backend
-.\scripts\deploy.ps1
+## Features
+
+**Collection**
+- Hosts register once and receive a per-host API key (shown once, stored as a hash). Agents send readings to `/api/ingest/*`, one by one or in batches of up to 500.
+- A second path goes through RabbitMQ: the load balancer routes each host to one Monitoring replica with consistent hashing, so readings of a host stay ordered.
+- Idempotent ingestion by event id. Messages that cannot be processed move to a dead-letter queue that administrators can replay from the dashboard.
+
+**Detection**
+- Threshold rules for CPU, RAM, disk and API response time, global or scoped to one host, editable from the UI.
+- Authentication failure bursts per time window, with the number of distinct source IPs. A successful login after repeated failures for the same account opens a CRITICAL incident.
+- Maintenance windows silence alerts for chosen hosts. Hosts that stop reporting become OFFLINE.
+
+**Response**
+- Alerts move through OPEN, ACKNOWLEDGED and RESOLVED. Incidents move through OPEN, INVESTIGATING, RESOLVED and FALSE_POSITIVE with a full history, and resolving an incident resolves its alerts.
+- Live updates over WebSocket (STOMP), plus webhook (Slack, Teams, Discord) and email notifications for HIGH and CRITICAL findings.
+- Audit log of every administrative change, and a customer support chat with a rule engine and an optional OpenAI-compatible assistant.
+
+**Access**
+- Roles: `ADMIN` (full access), `ANALYST` (read-only) and `CLIENT` (support chat).
+
+## Architecture
+
+![Deployment diagram](docs/deployment-diagram.png)
+
+```mermaid
+flowchart LR
+    SIM[Simulator or host agent] -->|AMQP nexus.events| LB[Load balancer<br/>consistent hashing]
+    AG[Host agent] -->|HTTPS + X-Host-Key| MON
+    LB -->|ingest.N| MON[Monitoring service<br/>N replicas]
+    MON --> PG[(PostgreSQL)]
+    MON -->|alerts, incidents| WS[WebSocket service]
+    WS -->|STOMP /topic/nexus| UI[React dashboard]
+    MON -->|webhook, email| NOTIFY[Notifications]
+    MON -.->|invalid messages| DLQ[(ingest.dead)]
+    UI -->|REST via Traefik| MON
 ```
 
-```powershell
-cd frontend
-npm install
-npm run build
+| Service | Role |
+| --- | --- |
+| Authorization | Login, JWT, rotating refresh tokens, forward-auth for the gateway |
+| User Management | Users and roles, synchronised with Authorization over RabbitMQ |
+| Monitoring | Ingestion, detection rules, alerts, incidents, maintenance, audit, retention |
+| Load Balancer | Consistent-hash routing of readings to Monitoring replicas |
+| WebSocket | Real-time push of alerts, incidents and chat messages |
+| Customer Support | Chat history, rule engine and optional LLM replies |
+| Frontend | React dashboard served by unprivileged Nginx |
+| Simulator | Desktop app that publishes realistic host metrics and failed logins |
+
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| Backend | Java 25, Spring Boot 4, Spring Data JPA, Flyway, Micrometer |
+| Messaging | RabbitMQ 4 |
+| Data | PostgreSQL 17, one database per service |
+| Gateway | Traefik 3 with forward authentication, rate limiting and optional TLS |
+| Frontend | React 19, TypeScript, Vite, Material UI, Recharts, STOMP |
+| Operations | Docker Swarm, Docker secrets, GitHub Actions, Trivy, backup and restore scripts |
+| Testing | JUnit 5, Mockito, H2, Vitest, Testing Library, Playwright |
+
+## Quick start
+
+Requirements: Docker with Swarm mode, and Git.
+
+```bash
+git clone https://github.com/dwerKz/Nexus.git
+cd Nexus/backend
+cp .env.example .env
+./scripts/deploy.sh
 ```
 
-Run the checks from the project root of each part:
+On Windows run `.\scripts\deploy.ps1` instead. The script writes the values of `.env` to Docker secrets, builds the images and deploys the stack. When it finishes, open `http://localhost` and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from `.env`.
+
+Feed it with data:
+
+```bash
+cd device-data-simulator
+mvn -q package
+java -jar target/device-data-simulator-0.0.1-SNAPSHOT.jar
+```
+
+Or send a reading from any host with its API key:
+
+```bash
+curl -X POST http://localhost/api/ingest/telemetry \
+  -H "X-Host-Key: $HOST_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"hostId":"<host-id>","eventType":"INFRASTRUCTURE_METRIC","timestamp":"2026-12-24T10:00:00Z","cpuPercent":97.5,"ramPercent":61,"diskPercent":44}'
+```
+
+Set `NEXUS_TLS=true` in `.env` to serve HTTPS, and `IMAGE_PREFIX` to push the images to a registry and deploy on several nodes.
+
+## API overview
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/auth/login`, `/refresh`, `/logout` | Session handling |
+| `POST /api/ingest/telemetry`, `/security-events`, `/application-events`, `/batch` | Host ingestion with `X-Host-Key` |
+| `GET /api/nexus/hosts`, `/alerts`, `/incidents`, `/security-events` | Read the platform state |
+| `GET /api/nexus/metrics/series` | Averaged metrics per host and interval |
+| `PUT /api/nexus/alerts/{id}/status`, `/incidents/{id}/status` | Work through alerts and incidents |
+| `GET/POST /api/nexus/rules`, `/maintenance` | Detection rules and maintenance windows |
+| `GET /api/nexus/audit` | Audit log |
+| `GET /api/nexus/dead-letters`, `POST .../replay` | Inspect and replay failed messages |
+
+Every Java service also exposes `/actuator/health/liveness` and `/actuator/prometheus` inside the Docker network.
+
+## Security
+
+- Access tokens live for 15 minutes and stay in memory. The refresh token is an httpOnly, SameSite=Strict cookie, rotated on every use and stored hashed; reusing a token revokes the whole session family.
+- Passwords and keys are Docker secrets and never appear in the container environment.
+- Nginx sends a Content-Security-Policy and the usual hardening headers, containers run as an unprivileged user, and the gateway rate limits authentication.
+- Every administrative change is written to the audit log.
+
+See [SECURITY.md](SECURITY.md) for the full list and [docs/runbook.md](docs/runbook.md) for operations: backups and restore, dead-letter replay, secret rotation and notifications.
+
+## Testing
 
 ```bash
 cd backend && mvn -B verify
 cd frontend && npm run lint && npm test && npm run build
 ```
 
-## Main API Routes
+GitHub Actions runs the backend and frontend suites, validates the Flyway migrations on PostgreSQL (fresh install and upgrade), builds and scans every image with Trivy, and runs the Playwright end-to-end tests on a schedule. The tests in `e2e/` drive a running stack: login, host registration, key based ingestion, alert acknowledgement and the RabbitMQ pipeline.
 
-- `POST /api/nexus/hosts`
-- `GET /api/nexus/hosts`
-- `POST /api/nexus/hosts/{id}/api-key` (returns a new key once)
-- `POST /api/ingest/telemetry`, `/api/ingest/security-events`, `/api/ingest/application-events`, `/api/ingest/batch` with the `X-Host-Key` header
-- `POST /api/nexus/telemetry`
-- `POST /api/nexus/security-events`
-- `POST /api/nexus/application-events`
-- `GET /api/nexus/overview`
-- `GET /api/nexus/metrics`
-- `GET /api/nexus/metrics/series?hostId=&hours=6&bucketMinutes=5`
-- `GET /api/nexus/alerts?page=0&size=50`
-- `GET /api/nexus/incidents?page=0&size=50`
-- `PUT /api/nexus/alerts/{id}/status` with `OPEN`, `ACKNOWLEDGED` or `RESOLVED`
-- `PUT /api/nexus/incidents/{id}/status`
-- `GET /api/nexus/incidents/{id}/history`
-- `GET/POST /api/nexus/rules`, `DELETE /api/nexus/rules/{id}`
-- `GET/POST /api/nexus/maintenance`, `DELETE /api/nexus/maintenance/{id}`
-- `GET /api/nexus/audit?page=0&size=50`
-- `GET /api/nexus/dead-letters`, `POST /api/nexus/dead-letters/replay?limit=100`
-- `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`
+## Repository layout
 
+```
+backend/                 Spring Boot services, stack.yaml, scripts
+frontend/                React dashboard
+device-data-simulator/   Desktop metric generator
+e2e/                     Playwright tests and the screenshot generator
+docs/                    Diagrams, screenshots and the operations runbook
+```
 
-## Behaviour notes
+## License
 
-- Hosts that stop sending data are marked OFFLINE after `OFFLINE_AFTER_SECONDS` (default 120).
-- At most one performance or application alert per host is raised every `ALERT_COOLDOWN_SECONDS` (default 300).
-- Detection thresholds come from enabled rules: `cpuThreshold`, `ramThreshold`, `diskThreshold`, `apiResponseMsThreshold` for `INFRASTRUCTURE` and `failureThreshold`, `windowMinutes` for `SECURITY`. Disabling the infrastructure rule turns off threshold detections only; server-unavailable and application-DOWN alerts stay active. Invalid or out-of-range numeric thresholds are rejected.
-- Authentication-failure correlation aggregates `FAILED_LOGIN`, `AUTH_FAILURE`, and `UNAUTHORIZED_ACCESS` events together, regardless of the incoming event-type casing.
-- Invalid messages from the ingest queues are moved to the `ingest.dead` queue instead of being dropped.
-- Failures that keep arriving while an incident is OPEN or INVESTIGATING are attached to that incident (up to 200 related events). The incident reports how many distinct source IPs were involved.
-- Metrics, security events and application events older than `RETENTION_DAYS` (default 30) are deleted every night at 03:30. Set `RETENTION_DAYS=0` to keep everything.
-- Access tokens last 15 minutes (`JWT_EXPIRATION_MS`). The frontend renews them with a rotating refresh token (`REFRESH_TOKEN_EXPIRATION_MS`, default 7 days). Refresh tokens are stored hashed, a token that is used twice revokes every session of that user, and logging out revokes the token.
-- Every Java service exposes `/actuator/health/liveness` (used by the Swarm health checks) and `/actuator/prometheus` on its own port. Traefik does not route `/actuator`, so they are reachable only inside the Docker network.
-- Built images are tagged with `IMAGE_TAG` (default `1.0.0`).
-
-- Rules apply to all hosts unless they are scoped to one host; a rule scoped to a host replaces the global rule of the same category for that host. Rules are created and edited in the Detection rules tab.
-- Alerts and incidents are not created for a host while a maintenance window covers it. Readings are still stored.
-- A successful login (`SUCCESSFUL_LOGIN`, `LOGIN_SUCCESS` or `AUTH_SUCCESS`) after the configured number of failures for the same account opens a CRITICAL `POSSIBLE_COMPROMISE` incident and raises the open brute-force incident to CRITICAL.
-- Resolving an incident also resolves the alerts that were raised for its events.
-- Messages that cannot be processed wait in the `ingest.dead` queue. The dashboard shows how many and an administrator can replay them.
-- `ANALYST` accounts can read everything under `/api/nexus` and receive live updates, but cannot change anything. Create them in the Users tab.
-- Set `NOTIFY_WEBHOOK_URL` (Slack, Teams and Discord incoming webhooks work) and/or `NOTIFY_EMAIL_TO` together with `SPRING_MAIL_HOST` to get notified. `NOTIFY_MIN_SEVERITY` (default HIGH) sets the lowest severity that is sent.
-
-## Load balancing
-
-The load balancer hashes every host id to one replica queue (`ingest.1` to `ingest.N`, N = `MONITORING_REPLICAS`) and each Monitoring replica consumes the queue of its Swarm slot. Readings of a host therefore stay ordered on one replica. If a replica is down, its queue is durable and keeps the readings until Swarm restarts the replica in the same slot; the other hosts are not affected. `MONITORING_REPLICAS` must match the number of Monitoring replicas.
-
-## Database migrations
-
-Schemas are managed by Flyway (`src/main/resources/db/migration` in each service) and Hibernate only validates them (`DDL_AUTO=validate`). Databases created by earlier versions are baselined at version 1 and receive the later migrations automatically. If validation fails after an upgrade, `DDL_AUTO=update` in `backend/.env` restores the previous behaviour until the mismatch is fixed.
-
-## HTTPS
-
-By default Traefik serves HTTP on port 80. Set `NEXUS_TLS=true` in `backend/.env` before running the deploy script to also load `backend/stack.tls.yaml`: Traefik then listens on 443, redirects port 80 to it and serves its default self-signed certificate. Add the HTTPS origin (for example `https://localhost`) to `WS_ALLOWED_ORIGINS`. For a public domain configure an ACME certificate resolver in `stack.tls.yaml`.
-
-## Secrets
-
-`backend/scripts/deploy.sh` and `deploy.ps1` write the values of `backend/.env` to `backend/.secrets/` (not committed) and the stack mounts them as Docker secrets, so passwords and keys do not appear in the container environment or in `docker inspect`. Spring Boot reads them from `/run/secrets` and the database and broker images read them through their `_FILE` variables. Change a value in `.env` and deploy again to rotate it.
-
-## Deployment on several nodes
-
-Set `IMAGE_PREFIX` in `backend/.env` (for example `ghcr.io/owner/`) and log in to the registry; the deploy script then pushes the images and deploys with registry credentials. Images are tagged with the short git SHA unless `IMAGE_TAG` is set. Traefik publishes ports 80 (and 443 with `NEXUS_TLS=true`) in host mode so that client addresses are preserved for rate limiting; run it on the node that receives the traffic.
-
-## Tests
-
-- `cd backend && mvn -B verify` runs the unit tests and the H2 based ingest tests of every module.
-- The Flyway migrations are verified against PostgreSQL in CI (the `migrations` job): a fresh install and the upgrade of a schema created by Hibernate. To run it locally set `MIGRATION_TEST_DB_URL` (an empty database) and run `mvn test -Dtest=MigrationValidationTest` in a service folder.
-- `cd frontend && npm run lint && npm test && npm run build`.
-- `e2e/` holds the Playwright tests that drive a running stack (login, host registration, key based ingestion, alert acknowledgement and the broker pipeline). Run them with `E2E_BASE_URL`, `E2E_ADMIN_USER`, `E2E_ADMIN_PASSWORD` and optionally `E2E_AMQP_URL`; CI runs them weekly and on demand.
-
-## Simulator
-
-`device-data-simulator` publishes one `INFRASTRUCTURE_METRIC` message per host and interval, and a `FAILED_LOGIN` message every few readings. List the monitored host ids in `hosts=` (one UUID per host) in `simulator.properties`; the old `devices=` key is still accepted.
-
-## Security configuration
-
-Before deployment, follow [SECURITY.md](SECURITY.md). Do not overwrite an existing `backend/.env`. This project requires `WS_ALLOWED_ORIGINS` to be set to the exact browser origin(s) that host the frontend (for example, `https://nexus.example.com`). If the key is not already in `.env`, set it in the deployment shell environment (`export WS_ALLOWED_ORIGINS=https://nexus.example.com` in Bash or `$env:WS_ALLOWED_ORIGINS = 'https://nexus.example.com'` in PowerShell) without editing `.env`. The deployment stack fails fast if required secrets or allowed origins are missing; it no longer falls back to weak passwords, placeholder JWT/API secrets, or wildcard WebSocket origins. Never commit the real `.env` file. Rotate any credentials that were included in earlier copies of this project.
+Released under the [MIT License](LICENSE).
