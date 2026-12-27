@@ -191,10 +191,10 @@ jobs:
       - name: Build and push the images
         working-directory: backend
         env:
-          IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/
           IMAGE_TAG: ${{ github.sha }}
         run: |
           cp .env.example .env
+          sed -i 's|^IMAGE_PREFIX=.*|IMAGE_PREFIX=ghcr.io/dwerkz/|' .env
           set -a
           . ./.env
           set +a
