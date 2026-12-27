@@ -189,6 +189,9 @@ services:
     build:
       context: "./Authorization Microservice"
       dockerfile: Dockerfile
+      labels:
+        org.opencontainers.image.source: "https://github.com/dwerKz/Nexus"
+        org.opencontainers.image.revision: "${IMAGE_TAG:-}"
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
       DDL_AUTO: ${DDL_AUTO:-validate}
@@ -248,6 +251,9 @@ services:
     build:
       context: "./User Management Microservice"
       dockerfile: Dockerfile
+      labels:
+        org.opencontainers.image.source: "https://github.com/dwerKz/Nexus"
+        org.opencontainers.image.revision: "${IMAGE_TAG:-}"
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
       DDL_AUTO: ${DDL_AUTO:-validate}
@@ -300,6 +306,9 @@ services:
     build:
       context: "./Load Balancer Service"
       dockerfile: Dockerfile
+      labels:
+        org.opencontainers.image.source: "https://github.com/dwerKz/Nexus"
+        org.opencontainers.image.revision: "${IMAGE_TAG:-}"
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
       PORT: 8086
@@ -330,6 +339,9 @@ services:
     build:
       context: "./Monitoring Microservice"
       dockerfile: Dockerfile
+      labels:
+        org.opencontainers.image.source: "https://github.com/dwerKz/Nexus"
+        org.opencontainers.image.revision: "${IMAGE_TAG:-}"
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
       DDL_AUTO: ${DDL_AUTO:-validate}
@@ -404,6 +416,9 @@ services:
     build:
       context: "./WebSocket Microservice"
       dockerfile: Dockerfile
+      labels:
+        org.opencontainers.image.source: "https://github.com/dwerKz/Nexus"
+        org.opencontainers.image.revision: "${IMAGE_TAG:-}"
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
       PORT: 8085
@@ -439,6 +454,9 @@ services:
     build:
       context: "./Customer Support Microservice"
       dockerfile: Dockerfile
+      labels:
+        org.opencontainers.image.source: "https://github.com/dwerKz/Nexus"
+        org.opencontainers.image.revision: "${IMAGE_TAG:-}"
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--XX:+UseSerialGC -XX:MaxRAMPercentage=70}
       DDL_AUTO: ${DDL_AUTO:-validate}
@@ -490,6 +508,9 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+      labels:
+        org.opencontainers.image.source: "https://github.com/dwerKz/Nexus"
+        org.opencontainers.image.revision: "${IMAGE_TAG:-}"
     networks: [nexus-network]
     deploy:
       replicas: 1
